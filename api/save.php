@@ -14,6 +14,7 @@
 require __DIR__ . '/_lib/core.php';
 require __DIR__ . '/_lib/auth.php';
 require __DIR__ . '/_lib/permissions.php';
+require __DIR__ . '/_lib/achievements.php';
 
 require_method('POST');
 $me = require_login();
@@ -190,6 +191,9 @@ try {
   if ($message === null) throw $error;
   json_error(400, $message);
 }
+
+if ($table === 'practice_logs' && $action === 'insert') check_achievements_after_practice($me['id']);
+if ($table === 'member_songs' && $action !== 'delete') check_achievements_after_song_knowledge($me['id']);
 
 /* ---------- 5. Send back what is now stored ---------- */
 
