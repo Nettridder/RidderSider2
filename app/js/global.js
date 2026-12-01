@@ -394,11 +394,35 @@ document.addEventListener('alpine:init', () => {
       return this.practiceLogs(memberId).some(log => log.date === today);
     },
     logPractice(minutes) { return this.save('practice_logs', null, { date: format.dateKey(this.today), minutes }) },
+    /* The longest run of practice days this member has ever had (not only the one running now). */
+    longestStreakEver(memberId) {
+      const days = [...new Set(this.practiceLogs(memberId).map(log => log.date))].sort();
+      let best = 0, run = 0, previous = null;
+      for (const day of days) {
+        const nextAfterPrevious = previous && format.dateKey(addDays(new Date(previous + 'T12:00:00'), 1));
+        run = nextAfterPrevious === day ? run + 1 : 1;
+        best = Math.max(best, run);
+        previous = day;
+      }
+      return best;
+    },
+    /* The same for everyone (all practice logs go to every member):
+       streak = the longest streak running right now among active members, or the longest ever recorded when nobody has one;
+       month  = the active member with the most minutes this calendar month, or null when nobody has practised this month. */
     get leaderboard() {
-      const rows = this.activeMembers.map(member => ({ member, streak: this.currentStreak(member.id), total: this.totalMinutes(member.id) }));
+      const month = format.dateKey(this.today).slice(0, 7);
+      const rows = this.activeMembers.map(member => ({
+        member,
+        current: this.currentStreak(member.id),
+        record: this.longestStreakEver(member.id),
+        monthMinutes: this.practiceLogs(member.id).filter(log => log.date.startsWith(month)).reduce((sum, log) => sum + log.minutes, 0),
+      }));
+      const top = field => [...rows].sort((a, b) => b[field] - a[field])[0];
+      const current = top('current'), record = top('record'), monthly = top('monthMinutes');
       return {
-        longestStreak: [...rows].sort((a, b) => b.streak - a.streak)[0],
-        mostPractice: [...rows].sort((a, b) => b.total - a.total)[0],
+        streak: current && current.current > 0 ? { member: current.member, days: current.current, isRecord: false }
+          : record && record.record > 0 ? { member: record.member, days: record.record, isRecord: true } : null,
+        month: monthly && monthly.monthMinutes > 0 ? { member: monthly.member, minutes: monthly.monthMinutes } : null,
       };
     },
 

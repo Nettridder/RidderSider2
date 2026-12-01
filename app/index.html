@@ -23,8 +23,6 @@
 .practice-card__title { margin: 0 0 0.15rem; font-family: var(--font-heading); font-weight: 450; font-size: 1.35rem; letter-spacing: -0.01em; }
 .practice-card__row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.75rem; margin-top: 1.1rem; }
 .practice-card__row .button { flex: 1 1 10rem; }
-.practice-card__confirmation { margin: 0.85rem 0 0; font-size: 0.9rem; }
-.practice-card__confirmation::before { content: ""; display: inline-block; width: 0.42rem; height: 0.42rem; border-radius: 50%; background: var(--color-accent); margin-right: 0.55rem; vertical-align: 0.12em; }
 .streak { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; color: var(--color-text-dim); white-space: nowrap; }
 .streak svg { width: 0.85rem; height: 1rem; color: var(--color-accent); }
 .streak b { color: var(--color-text); font-weight: 600; font-variant-numeric: tabular-nums; display: inline-block; }
@@ -114,12 +112,18 @@
     <div class="home-grid">
       <div class="home-grid__column">
         <form class="card practice-card home-grid__practice" x-show="app.isActiveMember" @submit.prevent="registerPractice()" aria-labelledby="practice-title">
-          <div class="practice-card__toppers" x-show="app.leaderboard.longestStreak.member">
+          <div class="practice-card__toppers">
             <span class="practice-card__topper-left">
-              <span x-text="app.leaderboard.longestStreak.member.first_name"></span>: <b x-text="app.leaderboard.longestStreak.streak"></b> 🔥
+              <template x-if="app.leaderboard.streak">
+                <span><span x-text="app.leaderboard.streak.member.first_name"></span>: <b x-text="app.leaderboard.streak.days"></b> 🔥<small x-show="app.leaderboard.streak.isRecord"> rekord</small></span>
+              </template>
+              <span x-show="!app.leaderboard.streak">Ingen streak ennå</span>
             </span>
             <span class="practice-card__topper-right">
-              <span x-text="format.number(app.totalMinutes(app.leaderboard.longestStreak.member)) + ' min'"></span> : <span x-text="app.leaderboard.longestStreak.member.first_name"></span>
+              <template x-if="app.leaderboard.month">
+                <span><span x-text="format.number(app.leaderboard.month.minutes) + ' min'"></span> : <span x-text="app.leaderboard.month.member.first_name"></span></span>
+              </template>
+              <span x-show="!app.leaderboard.month">Ingen denne måneden</span>
             </span>
           </div>
           <div class="practice-card__top">
@@ -140,7 +144,6 @@
             </div>
             <button class="button" type="submit" :disabled="!validMinutes" x-text="'Registrer '"></button>
           </div>
-          <p class="practice-card__confirmation fade-in" aria-live="polite" x-show="confirmation" x-text="confirmation"></p>
           <div class="weekly-goal" :class="goalReached && 'weekly-goal--reached'">
             <div class="weekly-goal__text">
               <span class="weekly-goal__label"><svg x-show="goalReached" aria-hidden="true"><use href="#icon-check"/></svg><span x-text="goalReached ? 'Ukemålet er nådd' : 'Denne uka'"></span></span>
@@ -204,7 +207,6 @@ function homePage() {
   return {
     greeting: hour >= 5 && hour < 12 ? 'God morgen' : hour >= 12 && hour < 18 ? 'God ettermiddag' : 'God kveld',
     minutes: 15,
-    confirmation: '',
     streakBumped: false,
     documentOpened: false,
     get app() { return this.$store.app },
@@ -222,7 +224,11 @@ function homePage() {
       if (!minutes) return;
       const goalWasReached = this.goalReached;
       try { await this.app.logPractice(minutes); } catch (error) { this.$store.ui.fail(error); return; }
-      this.confirmation = `${minutes} min registrert for i dag. ${this.app.currentStreak()} dager på rad.` + (!goalWasReached && this.goalReached ? ` Ukemålet på ${this.app.weeklyGoal} min er nådd.` : '');
+      const streak = this.app.currentStreak();
+      this.$store.ui.notify(
+        `${minutes} min registrert for i dag. ${streak} ${streak === 1 ? 'dag' : 'dager'} på rad.`,
+        !goalWasReached && this.goalReached ? `Ukemålet på ${this.app.weeklyGoal} min er nådd.` : ''
+      );
       this.streakBumped = false;
       this.$nextTick(() => { this.streakBumped = true; });
     },
