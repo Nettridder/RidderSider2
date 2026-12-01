@@ -354,38 +354,19 @@ CREATE TABLE attendance (
 
 -- ==================== Achievements ====================
 
-CREATE TABLE achievements (
-  id             int(11)      NOT NULL AUTO_INCREMENT,
-  created_at     timestamp    NOT NULL DEFAULT current_timestamp(),
-  updated_at     timestamp    NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  created_by     int(11)      NULL,
-  updated_by     int(11)      NULL,
-  `key`          varchar(64)  NOT NULL,
-  title          varchar(128) NOT NULL,
-  description    varchar(256) NOT NULL,
-  image          varchar(128) NOT NULL DEFAULT 'standardillustrasjon.png',
-  trigger_event  varchar(64)  NOT NULL,
-  is_secret      tinyint(1)   NOT NULL DEFAULT 0,
-  sort_order     tinyint      NULL,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_achievements_key (`key`),
-  CONSTRAINT fk_achievements_created_by FOREIGN KEY (created_by) REFERENCES members (id) ON DELETE SET NULL,
-  CONSTRAINT fk_achievements_updated_by FOREIGN KEY (updated_by) REFERENCES members (id) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
+-- The achievements themselves (title, description, image, rules) are hard-coded in api/_lib/achievements.php.
+-- The database only remembers who has earned which one, by the achievement's key in that file.
 CREATE TABLE member_achievements (
-  id              int(11)   NOT NULL AUTO_INCREMENT,
-  created_at      timestamp NOT NULL DEFAULT current_timestamp(),
-  updated_at      timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  created_by      int(11)   NULL,
-  updated_by      int(11)   NULL,
-  member_id       int(11)   NOT NULL,
-  achievement_id  int(11)   NOT NULL,
+  id              int(11)      NOT NULL AUTO_INCREMENT,
+  created_at      timestamp    NOT NULL DEFAULT current_timestamp(),
+  updated_at      timestamp    NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  created_by      int(11)      NULL,
+  updated_by      int(11)      NULL,
+  member_id       int(11)      NOT NULL,
+  achievement_key varchar(64)  NOT NULL,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_member_achievements (member_id, achievement_id),
-  KEY ix_member_achievements_achievement (achievement_id),
+  UNIQUE KEY uq_member_achievements_key (member_id, achievement_key),
   CONSTRAINT fk_member_achievements_member      FOREIGN KEY (member_id)      REFERENCES members (id)      ON DELETE CASCADE,
-  CONSTRAINT fk_member_achievements_achievement FOREIGN KEY (achievement_id) REFERENCES achievements (id) ON DELETE CASCADE,
   CONSTRAINT fk_member_achievements_created_by  FOREIGN KEY (created_by)     REFERENCES members (id)      ON DELETE SET NULL,
   CONSTRAINT fk_member_achievements_updated_by  FOREIGN KEY (updated_by)     REFERENCES members (id)      ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

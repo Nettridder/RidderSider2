@@ -51,8 +51,8 @@ const WRITE_RULES = [
   ],
   'boards' => ['rules' => ['admin' => ['ops' => ALL_OPS, 'columns' => BOARD_COLUMNS]]],
   'attendance' => ['rules' => ['admin' => ['ops' => ALL_OPS, 'columns' => ['rehearsal_date', 'present_member_ids']]]],
-  'achievements' => ['rules' => ['admin' => ['ops' => ['update'], 'columns' => ['title', 'description', 'image', 'is_secret']]]],
-  'member_achievements' => ['rules' => ['admin' => ['ops' => ['insert', 'delete'], 'columns' => ['member_id', 'achievement_id']]]],
+  // The achievements themselves are in code (api/_lib/achievements.php). Admins only give or take away.
+  'member_achievements' => ['rules' => ['admin' => ['ops' => ['insert', 'delete'], 'columns' => ['member_id', 'achievement_key']]]],
 
   /* ---------- songs (Note Admin) ---------- */
   'songs' => ['rules' => ['noteadmin' => [

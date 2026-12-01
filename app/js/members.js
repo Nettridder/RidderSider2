@@ -403,17 +403,17 @@ const TRIGGER_LABELS = {
   attendance_saved: 'Lagret opptelling',
 };
 
-
+/* The achievements are fixed in api/_lib/achievements.php. Admins can only give them to members or take them away. */
 function adminAchievementsPage() {
   return withAdminTools({
-    editedAchievement: { id: null, title: '', description: '', image: '', new_image: '', key: '', is_secret: false, submitted: false },
+    editedAchievement: { key: '', title: '', description: '', image: '', is_secret: false },
     grantMemberId: '',
     get sortedAchievements() { return [...this.db.achievements].sort((a, b) => a.sort_order - b.sort_order) },
     triggerLabel(trigger) { return TRIGGER_LABELS[trigger] || trigger },
-    earnedCount(achievement) { return this.db.member_achievements.filter(row => row.achievement_id === achievement.id).length },
+    earnedCount(achievement) { return this.db.member_achievements.filter(row => row.achievement_key === achievement.key).length },
     get holders() {
       return this.db.member_achievements
-        .filter(row => row.achievement_id === this.editedAchievement.id)
+        .filter(row => row.achievement_key === this.editedAchievement.key)
         .map(row => ({ row, member: this.app.member(row.member_id) }))
         .filter(holder => holder.member)
         .sort((a, b) => b.row.created_at.localeCompare(a.row.created_at));
@@ -424,28 +424,15 @@ function adminAchievementsPage() {
         .sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || this.app.memberName(a).localeCompare(this.app.memberName(b), 'nb'));
     },
     editAchievement(achievement, event) {
-      this.editedAchievement = { ...achievement, new_image: '', submitted: false };
+      this.editedAchievement = { ...achievement };
       this.grantMemberId = '';
-      this.openDrawer('Rediger achievement', achievement.title, event);
-    },
-    async saveAchievement() {
-      const form = this.editedAchievement;
-      form.submitted = true;
-      if (!form.title.trim() || !form.description.trim()) { this.focusFirstInvalidField(); return; }
-      let achievement;
-      try {
-        achievement = await this.app.save('achievements', form.id, {
-          title: form.title.trim(), description: form.description.trim(), is_secret: form.is_secret, image: form.new_image || form.image,
-        });
-      } catch (error) { this.fail(error); return; }
-      this.closeDrawer();
-      this.notify(`«${achievement.title}» er lagret.`);
+      this.openDrawer('Achievement', achievement.title, event);
     },
     async grant() {
       const member = this.app.member(Number(this.grantMemberId));
       if (!member) return;
       try {
-        await this.app.save('member_achievements', null, { member_id: member.id, achievement_id: this.editedAchievement.id });
+        await this.app.save('member_achievements', null, { member_id: member.id, achievement_key: this.editedAchievement.key });
       } catch (error) { this.fail(error); return; }
       this.grantMemberId = '';
       this.notify(`${this.app.memberName(member)} har fått «${this.editedAchievement.title}».`);

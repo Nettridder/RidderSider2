@@ -1,17 +1,63 @@
 <?php
-/* Achievements are hand-written, one block of code per achievement, added by a developer.
-   There is no generic rule engine: each achievement has its own check, run at the moment its event happens.
-   Add a new achievement = insert its row in `achievements` (key must match, see db/migrations/011_achievements.sql)
-   + add an `if` below. */
+/* All achievements live HERE, in code. Nothing about them is stored in the database except WHO has earned
+   which one (table member_achievements: member_id + achievement_key).
 
-/* Gives the member the achievement with this key. Does nothing if they already have it. */
+   Add an achievement:   1. add an entry to ACHIEVEMENTS below   2. add its `if` in a check_achievements_after_* function.
+   Change title, description, image or secret: edit the entry. Only a developer does this; admins cannot.
+   NEVER change or reuse a `key`: it is the id stored in member_achievements. The order here is the display order.
+
+   trigger_event is only a label in the admin page: practice_logged | song_knowledge_updated. */
+
+const ACHIEVEMENTS = [
+  // Total minutes of practice.
+  ['key' => 'practice_total_60',   'title' => 'Humble beginnings',     'description' => 'Øv 60 minutter totalt.',                 'image' => 'standardillustrasjon.png', 'trigger_event' => 'practice_logged', 'is_secret' => false],
+  ['key' => 'practice_total_300',  'title' => 'Singing in the shade',  'description' => 'Øv 300 minutter totalt.',                'image' => 'standardillustrasjon.png', 'trigger_event' => 'practice_logged', 'is_secret' => false],
+  ['key' => 'practice_total_1000', 'title' => 'Millennium',            'description' => 'Øv 1000 minutter totalt.',               'image' => 'standardillustrasjon.png', 'trigger_event' => 'practice_logged', 'is_secret' => false],
+  ['key' => 'practice_total_1_day', 'title' => 'Øvd i en hel dag',     'description' => 'Registrert til sammen 24 timer egenøving.', 'image' => 'standardillustrasjon.png', 'trigger_event' => 'practice_logged', 'is_secret' => false],
+
+  // Days of practice in a row.
+  ['key' => 'practice_streak_5',   'title' => 'Take 5',                'description' => 'Øv fem dagar på rad.',                   'image' => 'standardillustrasjon.png', 'trigger_event' => 'practice_logged', 'is_secret' => false],
+  ['key' => 'practice_streak_11',  'title' => 'Take 11',               'description' => 'Øv elleve dagar på rad.',                'image' => 'standardillustrasjon.png', 'trigger_event' => 'practice_logged', 'is_secret' => false],
+  ['key' => 'practice_streak_30',  'title' => 'Halvhalvtres',          'description' => 'Øv 30 dagar på rad.',                    'image' => 'standardillustrasjon.png', 'trigger_event' => 'practice_logged', 'is_secret' => false],
+  ['key' => 'practice_streak_42',  'title' => 'MARaton',               'description' => 'Øv førtito dagar på rad.',               'image' => 'standardillustrasjon.png', 'trigger_event' => 'practice_logged', 'is_secret' => false],
+  ['key' => 'practice_streak_69',  'title' => '69',                    'description' => 'Øv sekstini dagar på rad.',              'image' => 'standardillustrasjon.png', 'trigger_event' => 'practice_logged', 'is_secret' => false],
+
+  // Songs learned (knowledge "Kjent").
+  ['key' => 'songs_known_24',      'title' => 'Rota til alt godt',     'description' => 'Lær 24 songar.',                         'image' => 'standardillustrasjon.png', 'trigger_event' => 'song_knowledge_updated', 'is_secret' => false],
+  ['key' => 'songs_known_56',      'title' => 'De Drager Lå',          'description' => 'Lær 56 songar.',                         'image' => 'standardillustrasjon.png', 'trigger_event' => 'song_knowledge_updated', 'is_secret' => false],
+  ['key' => 'songs_known_80',      'title' => 'Til Märk hur og forbi', 'description' => 'Lær 80 songar.',                         'image' => 'standardillustrasjon.png', 'trigger_event' => 'song_knowledge_updated', 'is_secret' => false],
+  ['key' => 'songs_known_100',     'title' => 'Centurion',             'description' => 'Lær 100 songar.',                        'image' => 'standardillustrasjon.png', 'trigger_event' => 'song_knowledge_updated', 'is_secret' => false],
+  ['key' => 'songs_known_150',     'title' => 'Klippen',               'description' => 'Lær 150 songar.',                        'image' => 'standardillustrasjon.png', 'trigger_event' => 'song_knowledge_updated', 'is_secret' => false],
+  ['key' => 'songs_known_200',     'title' => 'Veni, midi, vici',      'description' => 'Lær 200 songar.',                        'image' => 'standardillustrasjon.png', 'trigger_event' => 'song_knowledge_updated', 'is_secret' => false],
+];
+
+/* The list as the browser gets it: `id` is the key, `sort_order` is the position in ACHIEVEMENTS. */
+function achievements_for_client(): array
+{
+  $list = [];
+  foreach (ACHIEVEMENTS as $index => $achievement) {
+    $list[] = ['id' => $achievement['key'], 'sort_order' => $index + 1] + $achievement;
+  }
+  return $list;
+}
+
+function is_achievement_key(string $key): bool
+{
+  foreach (ACHIEVEMENTS as $achievement) {
+    if ($achievement['key'] === $key) return true;
+  }
+  return false;
+}
+
+/* Gives the member the achievement with this key. Does nothing if they already have it.
+   created_by stays NULL: the admin page shows that as "gitt automatisk". */
 function give_achievement(int $memberId, string $key): void
 {
-  query(
-    'INSERT IGNORE INTO member_achievements (member_id, achievement_id, created_by, updated_by)
-     SELECT ?, id, ?, ? FROM achievements WHERE `key` = ?',
-    [$memberId, $memberId, $memberId, $key]
-  );
+  if (!is_achievement_key($key)) {
+    error_log("[achievements] unknown key $key");
+    return;
+  }
+  query('INSERT IGNORE INTO member_achievements (member_id, achievement_key) VALUES (?, ?)', [$memberId, $key]);
 }
 
 /* Runs every time a member registers practice (save.php, table practice_logs, insert). */

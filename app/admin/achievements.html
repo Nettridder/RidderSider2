@@ -18,7 +18,7 @@
     <div class="page-header">
       <div>
         <h1 class="page-header__title" tabindex="-1">Achievements</h1>
-        <p class="page-header__intro">Achievements gis automatisk når regelen i koden er oppfylt. Her endrer du tittel, beskrivelse og bilde, og kan gi eller fjerne en achievement for hånd.</p>
+        <p class="page-header__intro">Achievements gis automatisk når regelen i koden er oppfylt. Her kan du gi eller fjerne en achievement for hånd.</p>
       </div>
     </div>
 
@@ -36,39 +36,21 @@
           </span>
           <span class="admin-list__cell admin-list__wide-only" x-text="triggerLabel(achievement.trigger_event)"></span>
           <span class="admin-list__cell admin-list__wide-only" x-text="earnedCount(achievement) + (earnedCount(achievement) === 1 ? ' medlem' : ' medlemmer')"></span>
-          <span class="admin-list__actions"><button class="button button--secondary button--small" type="button" @click="editAchievement(achievement, $event)" :aria-label="'Rediger ' + achievement.title">Rediger</button></span>
+          <span class="admin-list__actions"><button class="button button--secondary button--small" type="button" @click="editAchievement(achievement, $event)" :aria-label="'Administrer ' + achievement.title">Administrer</button></span>
         </li>
       </template>
     </ul>
-    <p class="hint achievements-admin__hint">Nye achievements lages i koden med en egen regel og en rad i databasen. Ta kontakt med Nettridderen.</p>
+    <p class="hint achievements-admin__hint">Achievements (navn, beskrivelse, bilde og regel) ligger fast i koden. Nye lages av Nettridder.</p>
 
     <div data-edit-drawer>
-      <form @submit.prevent="saveAchievement()" novalidate>
+      <form @submit.prevent>
         <div class="drawer__body">
           <div class="form-grid">
-            <label class="field form-grid__full" for="achievement-title">Tittel
-              <input id="achievement-title" class="input" type="text" x-model="editedAchievement.title" :aria-invalid="editedAchievement.submitted && !editedAchievement.title.trim()">
-              <span class="field-error" x-show="editedAchievement.submitted && !editedAchievement.title.trim()">Gi achievementen en tittel.</span>
-            </label>
-            <label class="field form-grid__full" for="achievement-description">Beskrivelse
-              <input id="achievement-description" class="input" type="text" x-model="editedAchievement.description" :aria-invalid="editedAchievement.submitted && !editedAchievement.description.trim()">
-              <span class="field-error" x-show="editedAchievement.submitted && !editedAchievement.description.trim()">Skriv en kort beskrivelse.</span>
-            </label>
-            <div class="field">
-              <span>Bilde</span>
-              <div class="file-picker">
-                <label class="file-picker__button"><input class="visually-hidden" type="file" accept="image/*" @change="editedAchievement.new_image = $event.target.files[0] ? $event.target.files[0].name : editedAchievement.new_image"><span>Bytt bilde</span></label>
-                <span class="file-picker__name" x-text="editedAchievement.new_image || editedAchievement.image"></span>
-              </div>
-            </div>
-            <div class="field">
-              <span>Synlighet</span>
-              <label class="switch"><input type="checkbox" x-model="editedAchievement.is_secret"><span class="switch__track" aria-hidden="true"></span>Hemmelig til den er oppnådd</label>
-            </div>
             <div class="field form-grid__full">
-              <span>Nøkkel</span>
+              <span x-text="editedAchievement.title"></span>
+              <p class="hint" x-text="editedAchievement.description"></p>
               <p class="achievement-key achievement-key--readonly" x-text="editedAchievement.key"></p>
-              <p class="hint">Nøkkelen kobler achievementen til regelen i koden og kan ikke endres her.</p>
+              <p class="hint">Navn, beskrivelse, bilde og regel ligger fast i koden og kan bare endres av Nettridder.</p>
             </div>
           </div>
 
@@ -93,8 +75,7 @@
           </section>
         </div>
         <div class="drawer__footer">
-          <button class="button" type="submit">Lagre endringer</button>
-          <button class="button button--secondary" type="button" @click="closeDrawer()">Avbryt</button>
+          <button class="button button--secondary" type="button" @click="closeDrawer()">Lukk</button>
         </div>
       </form>
     </div>

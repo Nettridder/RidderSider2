@@ -462,27 +462,13 @@ WHERE JSON_CONTAINS(present_member_ids, CAST(:member_id AS JSON));
 
 Achievements gis **automatisk** av triggere i koden — ingen søknad eller manuell godkjenning. En achievement er en bool: enten har medlemmet klart den, eller ikke. Oppnås den igjen, skjer ingenting.
 
-## achievements
+## Achievements ligger i koden, ikke i databasen
 
-Erstatter den ødelagte tabellen i originalen. Tittel, beskrivelse og bilde redigeres her; selve regelen ligger i koden og kobles via `key`.
-
-| Field | Type | Null | Key | Default | Extra |
-| - | - | - | - | - | - |
-| id | int(11) | NO | PRI | | auto_increment |
-| created_at | timestamp | NO | | current_timestamp() | |
-| updated_at | timestamp | NO | | current_timestamp() | ON UPDATE current_timestamp() |
-| created_by | int(11) → members.id | YES | | NULL | ON DELETE SET NULL |
-| key | varchar(64) | NO | UNI | | Kobling til regelen i koden, f.eks. `practice_total_1_day` |
-| title | varchar(128) | NO | | | Visningsnavn (norsk), f.eks. "Øvd i en hel dag" |
-| description | varchar(256) | NO | | | |
-| image | varchar(128) | NO | | 'standardillustrasjon.png' | |
-| trigger_event | varchar(64) | NO | | | Hendelsen som sjekker den, f.eks. `practice_logged`. (`trigger` er reservert ord i SQL) |
-| is_secret | bool | NO | | 0 | Skjult til den er oppnådd |
-| sort_order | tinyint | YES | | NULL | |
+Selve achievementene (`key`, tittel, beskrivelse, bilde, hemmelig, rekkefølge) er en fast liste i `api/_lib/achievements.php` (`ACHIEVEMENTS`). Det finnes ingen `achievements`-tabell. Kun utvikler endrer listen. En `key` endres eller gjenbrukes aldri, for den er id-en som lagres i `member_achievements`. Admin kan bare gi eller fjerne en achievement for et medlem.
 
 ## member_achievements
 
-**Glissen:** rad finnes = medlemmet har klart den. `UNIQUE (member_id, achievement_id)` gjør at den bare kan lagres én gang.
+**Glissen:** rad finnes = medlemmet har klart den. `UNIQUE (member_id, achievement_key)` gjør at den bare kan lagres én gang.
 
 | Field | Type | Null | Key | Default | Extra |
 | - | - | - | - | - | - |
@@ -491,38 +477,23 @@ Erstatter den ødelagte tabellen i originalen. Tittel, beskrivelse og bilde redi
 | updated_at | timestamp | NO | | current_timestamp() | ON UPDATE current_timestamp() |
 | created_by | int(11) → members.id | YES | | NULL | NULL = gitt automatisk av trigger. ON DELETE SET NULL |
 | member_id | int(11) → members.id | NO | MUL | | ON DELETE CASCADE |
-| achievement_id | int(11) → achievements.id | NO | MUL | | ON DELETE CASCADE |
+| achievement_key | varchar(64) | NO | | | `key` i `ACHIEVEMENTS` i koden, f.eks. `practice_total_1_day` |
 
 ## Triggere i koden
 
-```js
-// achievements.js — regel per achievement-key
-export const ACHIEVEMENT_RULES = {
-  practice_total_1_day: {
-    event: "practice_logged",
-    check: async (db, memberId) =>
-      (await db.totalPracticeMinutes(memberId)) >= 1440,   // 24 t
-  },
-  // ny achievement: rad i `achievements` + regel her med samme key
-};
+Hver achievement har sin egen håndskrevne `if` i `api/_lib/achievements.php`, ingen generisk regelmotor:
 
-// kalles etter hver hendelse, f.eks. etter ny rad i practice_logs
-export async function runAchievementTriggers(db, event, memberId) {
-  for (const [key, rule] of Object.entries(ACHIEVEMENT_RULES)) {
-    if (rule.event === event && await rule.check(db, memberId)) {
-      await db.awardAchievement(memberId, key);
-    }
-  }
+```php
+// kalles fra save.php etter hver ny rad i practice_logs
+function check_achievements_after_practice(int $memberId): void {
+  $totalMinutes = ...;
+  if ($totalMinutes >= 1440) give_achievement($memberId, 'practice_total_1_day');
 }
 ```
 
-```sql
--- awardAchievement: INSERT IGNORE = ingenting skjer hvis den allerede er oppnådd
-INSERT IGNORE INTO member_achievements (member_id, achievement_id)
-SELECT :member_id, id FROM achievements WHERE `key` = :key;
-```
+`give_achievement()` gjør `INSERT IGNORE INTO member_achievements (member_id, achievement_key)`, så ingenting skjer hvis den allerede er oppnådd. Ny achievement = en oppføring i `ACHIEVEMENTS` + en `if` i riktig `check_achievements_after_*`-funksjon.
 
-Hendelser (eksempler): `practice_logged` (eigenøving sendt inn), `attendance_saved` (oppmøte lagret — sjekk alle i lista), `song_knowledge_updated`.
+Hendelser i dag: `practice_logged` (egenøving sendt inn) og `song_knowledge_updated` (sangkunnskap endret).
 
 ---
 

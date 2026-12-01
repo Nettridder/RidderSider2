@@ -16,7 +16,7 @@ import sys
 TABLE_ORDER = [
     'members', 'boards', 'songs', 'song_voice_files', 'genres', 'song_genres', 'member_songs',
     'repertoires', 'repertoire_songs', 'practice_plans', 'practice_logs', 'practice_competitions',
-    'attendance', 'achievements', 'member_achievements', 'documents', 'resolutions',
+    'attendance', 'member_achievements', 'documents', 'resolutions',
     'login_backgrounds', 'settings',
 ]
 JSON_COLUMNS = {'roles', 'present_member_ids', 'value'}

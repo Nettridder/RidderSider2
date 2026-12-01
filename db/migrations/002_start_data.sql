@@ -42,11 +42,6 @@ INSERT INTO settings (created_by, updated_by, `key`, value) VALUES
   (@owner, @owner, 'app_background', 'null'),
   (@owner, @owner, 'attendance_background', 'null');
 
--- ==================== The example achievement from DatabaseStrukture.md ====================
--- The rule itself lives in the code (key practice_total_1_day = 24 hours of practice in total).
-INSERT INTO achievements (created_by, updated_by, `key`, title, description, image, trigger_event, is_secret, sort_order) VALUES
-  (@owner, @owner, 'practice_total_1_day', 'Øvd i en hel dag', 'Registrert til sammen 24 timer egenøving.', 'standardillustrasjon.png', 'practice_logged', 0, 1);
-
 -- ==================== Your password ====================
 -- Two ways to get in:
 --   A) On the login page click "Glemt passord, eller ny bruker?" and type kristianhafell@gmail.com.
