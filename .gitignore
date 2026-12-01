@@ -12,3 +12,6 @@ config/secrets/
 
 # DEV
 .DEV
+
+# Claude local (private notes + memory, never pushed)
+.claude/
