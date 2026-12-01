@@ -6,8 +6,8 @@
      - password_hash and the auth tables are never sent.
      - Repertoires: Note Admin ('noteadmin') gets all; active members the visible ones; former members (ypp.com.)
        only visible ones where "Skjult for ypp.com." (hidden_for_former) is off.
-     - Secret songs (and their files, genres, knowledge rows) are only sent when the song is in a
-       repertoire this member gets (see above), and to Note Admin always. */
+     - Secret songs (and their files, genres, knowledge rows) go to Note Admin and active members always.
+       Former members only get them when the song is in a repertoire they get (see above). */
 
 require __DIR__ . '/_lib/core.php';
 require __DIR__ . '/_lib/auth.php';
@@ -21,7 +21,7 @@ $isActive = $me['status'] === 'active';
 $myRepertoires = $isNoteAdmin ? 'TRUE' : ($isActive ? 'r.is_visible = 1' : 'r.is_visible = 1 AND r.hidden_for_former = 0');
 
 /* Same rule as canSeeSong() in app/js/global.js. */
-$visibleSongs = $isNoteAdmin ? 'SELECT id FROM songs' : (
+$visibleSongs = ($isNoteAdmin || $isActive) ? 'SELECT id FROM songs' : (
   "SELECT s.id FROM songs s WHERE s.is_secret = 0
      OR EXISTS (SELECT 1 FROM repertoire_songs rs JOIN repertoires r ON r.id = rs.repertoire_id
                 WHERE rs.song_id = s.id AND $myRepertoires)"

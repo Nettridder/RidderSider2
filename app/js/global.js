@@ -274,6 +274,7 @@ document.addEventListener('alpine:init', () => {
     canSeeSong(song) {
       if (!song) return false;
       if (!song.is_secret) return true;
+      if (this.isActiveMember) return true;   // active members see every secret song, in a repertoire or not
       return this.songIdsInVisibleRepertoires.has(song.id);
     },
     get visibleSongs() {
