@@ -19,9 +19,35 @@ header('X-Content-Type-Options: nosniff');
 /* Any uncaught error becomes a JSON 500 without leaking details. Details go to the PHP error log. */
 set_exception_handler(function (Throwable $error) {
   error_log('[api] ' . $error);
-  if (!headers_sent()) http_response_code(500);
-  echo json_encode(['error' => 'Noe gikk galt på serveren.']);
+  // Can't reach the database (down, wrong password, too many connections): 503 so the app can say so.
+  $databaseDown = $error instanceof PDOException
+    && in_array((int) ($error->errorInfo[1] ?? $error->getCode()), [1040, 1044, 1045, 1049, 2002, 2003, 2006], true);
+  if (!headers_sent()) http_response_code($databaseDown ? 503 : 500);
+  echo json_encode(['error' => $databaseDown ? 'Databasen svarer ikke akkurat nå. Prøv igjen om litt.' : 'Noe gikk galt på serveren.']);
 });
+
+/* A fatal PHP error (not an exception) would otherwise end in an empty page. Answer with JSON instead. */
+register_shutdown_function(function () {
+  $error = error_get_last();
+  if (!$error || !in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) return;
+  error_log("[api] fatal: {$error['message']} in {$error['file']}:{$error['line']}");
+  if (!headers_sent()) {
+    http_response_code(500);
+    echo json_encode(['error' => 'Noe gikk galt på serveren.']);
+  }
+});
+
+/* Runs $work and returns its result. If it fails, the error is only logged and $fallback is returned.
+   For things that must never stop the main job (achievements, housekeeping, optional data). */
+function attempt(callable $work, $fallback = null)
+{
+  try {
+    return $work();
+  } catch (Throwable $error) {
+    error_log('[api] ' . $error);
+    return $fallback;
+  }
+}
 
 function config(string $key)
 {

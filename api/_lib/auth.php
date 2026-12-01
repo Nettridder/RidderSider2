@@ -71,7 +71,9 @@ function member_for_client(array $member): array
 {
   foreach (MEMBER_SECRET_COLUMNS as $column) unset($member[$column]);
   $member = row_for_client($member);
-  $member['roles'] = $member['roles'] ?? [];
+  $member['roles'] = is_array($member['roles'] ?? null) ? $member['roles'] : [];
+  // Missing or unknown status counts as former (ypp.com.), the one with the least access.
+  $member['status'] = ($member['status'] ?? '') === 'active' ? 'active' : 'former';
   return $member;
 }
 
@@ -94,11 +96,14 @@ function current_member(): ?array
   if (!$row) return null;
 
   $fullExpiry = time() + LOGIN_DAYS * 86400;
+  // Extending the login and cleaning up are extras: if they fail, the member is still logged in.
   if ($fullExpiry - (int) $row['token_expires'] > 86400) {
-    query('UPDATE auth_tokens SET expires_at = FROM_UNIXTIME(?) WHERE id = ?', [$fullExpiry, $row['token_id']]);
-    set_auth_cookie($token, $fullExpiry);
+    attempt(function () use ($fullExpiry, $row, $token) {
+      query('UPDATE auth_tokens SET expires_at = FROM_UNIXTIME(?) WHERE id = ?', [$fullExpiry, $row['token_id']]);
+      set_auth_cookie($token, $fullExpiry);
+    });
   }
-  if (random_int(1, 50) === 1) delete_expired_auth_rows();
+  if (random_int(1, 50) === 1) attempt('delete_expired_auth_rows');
 
   unset($row['token_id'], $row['token_expires']);
   return $member = member_for_client($row);

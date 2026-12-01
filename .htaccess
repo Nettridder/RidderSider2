@@ -3,6 +3,13 @@
 Options -Indexes
 DirectoryIndex index.html
 
+# Total fallbacks: plain pages that need nothing else (no scripts, no database, no login).
+# 403 shows the 404 page too, so blocked files don't reveal that they exist.
+ErrorDocument 404 /404.html
+ErrorDocument 403 /404.html
+ErrorDocument 500 /500.html
+ErrorDocument 503 /500.html
+
 # Never serve dotfiles, docs, SQL or other source-only files, even if they end up on the server.
 <FilesMatch "(^\.|\.(md|sql|py|example\.php)$)">
   Require all denied

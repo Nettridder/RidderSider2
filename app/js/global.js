@@ -38,6 +38,13 @@ const LOGO_URL = APP_ROOT + '../images/logoColor.png';
 /* Pages that work without login. Every other page sends you to logg-inn.html. */
 const PUBLIC_PAGES = ['logg-inn', 'nytt-passord'];
 
+/* Every table api/bootstrap.php sends. A table that is missing or failed becomes an empty list, so pages never hit undefined. */
+const DB_TABLES = [
+  'members', 'boards', 'songs', 'song_voice_files', 'genres', 'song_genres', 'member_songs', 'repertoires', 'repertoire_songs',
+  'practice_plans', 'practice_logs', 'practice_competitions', 'attendance', 'achievements', 'member_achievements',
+  'documents', 'resolutions', 'login_backgrounds', 'settings',
+];
+
 const LABELS = {
   voices: { T1: '1. tenor', T2: '2. tenor', T3: '3. tenor', B1: '1. bass', B2: '2. bass' },
   voiceGroups: ['T1', 'T2', 'B1', 'B2'],
@@ -113,10 +120,20 @@ const parseNotes = text => (text || '').split(/[\s,]+/).filter(Boolean);
    means the login has ended (expired or removed by an admin), so go to the login page. */
 const api = {
   async request(endpoint, options = {}) {
-    const response = await fetch(API_URL + endpoint, { credentials: 'same-origin', ...options });
+    let response;
+    try {
+      response = await fetch(API_URL + endpoint, { credentials: 'same-origin', ...options });
+    } catch (error) {
+      // No answer at all: offline, or the server is unreachable.
+      throw Object.assign(new Error('Fikk ikke kontakt med serveren. Sjekk nettforbindelsen og prøv igjen.'), { status: 0 });
+    }
+    // An error page from the web server (not our JSON) comes back as HTML: then the status decides the message.
     const data = await response.json().catch(() => ({}));
     if (response.status === 401 && !PUBLIC_PAGES.includes(PAGE_PATH)) goToLogin();
-    if (!response.ok) throw Object.assign(new Error(data.error || 'Noe gikk galt.'), { status: response.status });
+    if (!response.ok) {
+      const fallback = response.status >= 500 ? 'Noe gikk galt på serveren.' : response.status === 404 ? 'Fant ikke det du ba om.' : 'Noe gikk galt.';
+      throw Object.assign(new Error(data.error || fallback), { status: response.status });
+    }
     return data;
   },
   get(endpoint) { return this.request(endpoint) },
@@ -142,6 +159,37 @@ async function logOut() {
   await api.post('logout.php').catch(() => {});
   location.href = APP_ROOT + 'logg-inn.html';
 }
+
+/* ==================== Safety nets ==================== */
+
+/* Any error nobody caught becomes a toast instead of a silent failure. At most one toast every 5 seconds. */
+let lastCrashToast = 0;
+function reportCrash(reason) {
+  console.error(reason);
+  const ui = window.Alpine && Alpine.store('ui');
+  if (!ui || Date.now() - lastCrashToast < 5000) return;
+  lastCrashToast = Date.now();
+  // Errors from the server already carry a Norwegian message; anything else is a bug in the page.
+  const fromServer = reason && typeof reason.status === 'number' && reason.message;
+  ui.notify(fromServer ? reason.message : 'Noe gikk galt.', 'Last siden på nytt hvis noe ikke virker.');
+}
+window.addEventListener('unhandledrejection', event => reportCrash(event.reason));
+window.addEventListener('error', event => {
+  if (event.message && /ResizeObserver/.test(event.message)) return;   // harmless browser notice
+  reportCrash(event.error || event.message);
+});
+
+/* If Alpine itself never arrived (blocked or the CDN is down) the page is just raw templates.
+   Replace it with a plain message that needs nothing else. */
+window.addEventListener('load', () => {
+  if (window.Alpine) return;
+  document.body.innerHTML = `
+    <main style="max-width:30rem;margin:15vh auto;padding:0 1.25rem;font-family:system-ui,sans-serif;line-height:1.5">
+      <h1 style="font-weight:400">Siden kunne ikke lastes</h1>
+      <p>Noe som siden trenger ble ikke hentet. Sjekk nettforbindelsen og prøv igjen.</p>
+      <p><button onclick="location.reload()" style="font:inherit;padding:.5rem 1rem;cursor:pointer">Last på nytt</button></p>
+    </main>`;
+});
 
 /* Keepalive: check the login when the member comes back to the tab (no timer, the app is used in short visits).
    A valid check also extends the login on the server. */
@@ -173,14 +221,21 @@ document.addEventListener('alpine:init', () => {
     /* Loads everything the logged-in member may see from api/bootstrap.php (a 401 sends you to the login page).
        The calendar is optional: if it fails, the rest of the app still works. */
     async load() {
+      this.loadError = null;
       try {
+        // Who you are is required (no member = login page, handled by api.request on 401).
+        // The data is not: if it fails, the pages open empty and a toast says something is missing.
         const [me, database, calendar] = await Promise.all([
           api.get('me.php'),
-          api.get('bootstrap.php'),
+          api.get('bootstrap.php').catch(error => ({ _failed: ['alt'], _error: error })),
           Promise.resolve({ items: [] }),   // TODO: api/calendar.php (plan step 8) — empty calendar until then
         ]);
+        if (!me || !me.member || !me.member.id) throw new Error('Fant ikke brukeren din. Prøv å logge inn på nytt.');
         this.currentMemberId = me.member.id;
-        this.db = database;
+        this.db = Object.fromEntries(DB_TABLES.map(table => [table, Array.isArray(database[table]) ? database[table] : []]));
+        if (database._failed && database._failed.length) {
+          Alpine.store('ui').notify('Noe av innholdet kunne ikke lastes.', database._error ? database._error.message : 'Last siden på nytt hvis noe mangler.');
+        }
         this.calendar = calendar.items.map(event => {
           const isAllDay = !event.start.dateTime;
           const start = event.start.dateTime || event.start.date;
@@ -350,7 +405,7 @@ document.addEventListener('alpine:init', () => {
     /* ---------- achievements ---------- */
     achievementsFor(memberId = this.currentMemberId) {
       return [...this.db.achievements].sort((a, b) => a.sort_order - b.sort_order).map(achievement => {
-        const earned = this.db.member_achievements.find(row => row.member_id === memberId && row.achievement_id === achievement.id);
+        const earned = this.db.member_achievements.find(row => row.member_id === memberId && row.achievement_key === achievement.key);
         return { ...achievement, earnedAt: earned ? format.parseDate(earned.created_at) : null };
       });
     },
@@ -670,6 +725,10 @@ const PAGE_STATES = `
   <h1>Kunne ikke hente dataene</h1>
   <p x-text="$store.app.loadError && $store.app.loadError.message"></p>
   <p>Last siden på nytt. Hjelper ikke det, si fra til Nettridder.</p>
+  <p>
+    <button class="button" type="button" @click="$store.app.load()">Prøv igjen</button>
+    <a class="button button--secondary" href="${APP_ROOT}logg-inn.html">Til innlogging</a>
+  </p>
 </div>
 <template x-if="$store.app.ready && !canSeeThisPage()">
   <div class="access-notice">
@@ -693,7 +752,10 @@ const TOAST = `
 
 function buildLayout() {
   document.head.insertAdjacentHTML('beforeend', `<link rel="icon" href="${LOGO_URL}">`);
-  if (PUBLIC_PAGES.includes(PAGE_PATH)) return;
+  if (PUBLIC_PAGES.includes(PAGE_PATH)) {
+    document.body.insertAdjacentHTML('beforeend', TOAST);   // login pages show their errors as toasts too
+    return;
+  }
   const main = document.querySelector('main');
   const pageContent = main.innerHTML;
   main.className = 'page';

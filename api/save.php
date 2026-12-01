@@ -14,7 +14,6 @@
 require __DIR__ . '/_lib/core.php';
 require __DIR__ . '/_lib/auth.php';
 require __DIR__ . '/_lib/permissions.php';
-require __DIR__ . '/_lib/achievements.php';
 
 require_method('POST');
 $me = require_login();
@@ -109,6 +108,10 @@ if ($action === 'insert' && $ruleRole === 'self') $values[$owner] = $me['id'];
 /* ---------- 3. Extra rules for single tables ---------- */
 
 if ($table === 'members') check_member_change($action, $values, $existing, $me);
+if ($table === 'member_achievements' && $action === 'insert') {
+  require_once __DIR__ . '/_lib/achievements.php';
+  if (!is_achievement_key((string) ($values['achievement_key'] ?? ''))) json_error(400, 'Ukjent achievement.');
+}
 if ($table === 'attendance' && isset($fields['present_member_ids'])) {
   $ids = $fields['present_member_ids'];
   if (!is_array($ids) || array_filter($ids, fn($memberId) => !is_int($memberId))) json_error(400, 'Ugyldig liste over oppmøte.');
@@ -192,8 +195,18 @@ try {
   json_error(400, $message);
 }
 
-if ($table === 'practice_logs' && $action === 'insert') check_achievements_after_practice($me['id']);
-if ($table === 'member_songs' && $action !== 'delete') check_achievements_after_song_knowledge($me['id']);
+/* Achievements are a bonus: the row above is already saved, so a problem here (even a broken achievements.php)
+   is only logged and never turns the save into an error. */
+if ($table === 'practice_logs' && $action === 'insert') run_achievement_check('check_achievements_after_practice', $me['id']);
+if ($table === 'member_songs' && $action !== 'delete') run_achievement_check('check_achievements_after_song_knowledge', $me['id']);
+
+function run_achievement_check(string $check, int $memberId): void
+{
+  attempt(function () use ($check, $memberId) {
+    require_once __DIR__ . '/_lib/achievements.php';
+    $check($memberId);
+  });
+}
 
 /* ---------- 5. Send back what is now stored ---------- */
 
