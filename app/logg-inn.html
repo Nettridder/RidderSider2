@@ -42,7 +42,6 @@
       <label class="field" for="login-password">Passord
         <input id="login-password" class="input" type="password" autocomplete="current-password" x-model="password">
       </label>
-      <p class="field-error" x-show="error" x-text="error"></p>
       <button class="button" type="submit" :disabled="busy">Logg inn</button>
       <button class="text-link login__forgot" type="button" @click="mode = 'forgot'; error = ''">Glemt passord, eller ny bruker?</button>
     </form>
@@ -52,7 +51,6 @@
       <label class="field" for="reset-email">E-post
         <input id="reset-email" class="input" type="email" autocomplete="username" x-model="email" :aria-invalid="error ? 'true' : null">
       </label>
-      <p class="field-error" x-show="error" x-text="error"></p>
       <p class="hint" x-show="resetMessage" x-text="resetMessage"></p>
       <button class="button" type="submit" :disabled="busy">Send lenke</button>
       <button class="text-link login__forgot" type="button" @click="mode = 'login'; error = ''; resetMessage = ''">Tilbake til innlogging</button>
@@ -66,8 +64,9 @@ function loginPage() {
     mode: 'login',
     email: '',
     password: '',
-    error: '',
+    error: '',   // marks the fields red; the message itself is shown as a toast (see fail)
     resetMessage: '',
+    fail(message) { this.error = message; Alpine.store('ui').notify(message); },
     busy: false,
     backgroundImage: '',
     async init() {
@@ -83,7 +82,7 @@ function loginPage() {
         await api.post('login.php', { email: this.email, password: this.password });
         location.replace(safeNextUrl());
       } catch (error) {
-        this.error = error.message;
+        this.fail(error.message);
       } finally {
         this.busy = false;
       }
@@ -95,7 +94,7 @@ function loginPage() {
       try {
         this.resetMessage = (await api.post('password-request.php', { email: this.email })).message;
       } catch (error) {
-        this.error = error.message;
+        this.fail(error.message);
       } finally {
         this.busy = false;
       }

@@ -297,7 +297,7 @@ select.input option { background: var(--color-surface); }
 .access-notice p { margin: 0 0 1rem; color: var(--color-text-dim); }
 .access-notice code { background: var(--color-surface); padding: 0.1rem 0.35rem; border-radius: 4px; font-size: 0.9em; }
 .toast {
-  position: fixed; left: 50%; bottom: 1.5rem; z-index: 70; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2 * var(--page-gutter));
+  position: fixed; left: 50%; top: calc(1rem + env(safe-area-inset-top, 0px)); z-index: 70; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2 * var(--page-gutter));
   background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 0.75rem 1rem;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); display: flex; gap: 0.7rem; align-items: flex-start; animation: fade-in 0.25s var(--ease);
 }
@@ -362,8 +362,6 @@ select.input option { background: var(--color-surface); }
   .has-nested-menu .demo-switcher { bottom: calc(var(--bottom-menu-height) + 2 * var(--sub-menu-height) + 0.6rem + var(--safe-area-bottom)); }
   .demo-switcher__toggle { padding: 0.25rem 0.65rem; font-size: 0.8rem; background: var(--color-surface); }
   .demo-switcher__panel { left: auto; right: 0; }
-  .toast { bottom: calc(var(--bottom-menu-height) + var(--sub-menu-height) + 1rem + var(--safe-area-bottom)); }
-  html[style*="overflow: hidden"] .toast { top: 1rem; bottom: auto; }
 }
 @media (max-width: 480px) {
   .brand { gap: 0.55rem; }

@@ -225,7 +225,6 @@ function homePage() {
       this.confirmation = `${minutes} min registrert for i dag. ${this.app.currentStreak()} dager på rad.` + (!goalWasReached && this.goalReached ? ` Ukemålet på ${this.app.weeklyGoal} min er nådd.` : '');
       this.streakBumped = false;
       this.$nextTick(() => { this.streakBumped = true; });
-      this.$store.ui.notify('Øvingen er registrert.');
     },
   };
 }

@@ -31,7 +31,6 @@
     <label class="field" for="repeat-password">Gjenta passordet
       <input id="repeat-password" class="input" type="password" autocomplete="new-password" x-model="repeat">
     </label>
-    <p class="field-error" x-show="error" x-text="error"></p>
     <button class="button" type="submit" :disabled="busy || !token">Lagre passord og logg inn</button>
     <a class="text-link" href="logg-inn.html">Til innlogging</a>
   </form>
@@ -43,18 +42,19 @@ function newPasswordPage() {
     token: new URLSearchParams(location.search).get('token') || '',
     password: '',
     repeat: '',
-    error: '',
+    error: '',   // marks the fields red; the message itself is shown as a toast (see fail)
     busy: false,
+    fail(message) { this.error = message; Alpine.store('ui').notify(message); },
     async save() {
       this.error = '';
-      if (this.password.length < 8) { this.error = 'Passordet må ha minst 8 tegn.'; return; }
-      if (this.password !== this.repeat) { this.error = 'Passordene er ikke like.'; return; }
+      if (this.password.length < 8) { this.fail('Passordet må ha minst 8 tegn.'); return; }
+      if (this.password !== this.repeat) { this.fail('Passordene er ikke like.'); return; }
       this.busy = true;
       try {
         await api.post('password-reset.php', { token: this.token, password: this.password });
         location.replace('index.html');
       } catch (error) {
-        this.error = error.message;
+        this.fail(error.message);
       } finally {
         this.busy = false;
       }

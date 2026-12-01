@@ -222,6 +222,7 @@ function songPage() {
         pdf = await pdfjsLib.getDocument(url).promise;
       } catch (error) {
         container.innerHTML = '<p class="empty-state">Fant ikke notefilen. Si fra til Note Admin.</p>';
+        this.$store.ui.notify('Fant ikke notefilen.', 'Si fra til Note Admin.');
         return;
       }
       container.innerHTML = '';
