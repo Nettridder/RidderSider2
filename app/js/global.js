@@ -31,7 +31,9 @@ const THEME = {
 THEME.apply();
 THEME.systemQuery.addEventListener('change', () => { if (THEME.get() === 'system') THEME.apply(); });
 
-const PAGE_PATH = document.body.dataset.page || 'hjem';
+/* `let`: soft navigation inside Noter (see "Soft navigation" below) changes the page without loading it again.
+   APP_ROOT stays the same then, because those pages are all in the same folder. */
+let PAGE_PATH = document.body.dataset.page || 'hjem';
 const APP_ROOT = '../'.repeat(PAGE_PATH.split('/').length - 1);
 const API_URL = APP_ROOT + '../api/';
 const LOGO_URL = APP_ROOT + '../images/logoColor.png';
@@ -64,6 +66,34 @@ const LABELS = {
     { key: 'dirigent', label: 'Dirigent' },
   ],
 };
+
+/* Sound file voices (song_voice_files.name + kind). Note Admin picks one of the fixed names, or types another one
+   (e.g. "Baritone"). The playlist player matches voices across songs with voiceKey(), so "2. tenor" = "2.Tenor". */
+const VOICE_PRESETS = ['1.Tenor', '2.Tenor', '3.Tenor', '1.Bass', '2.Bass', 'Mix'];
+/* The voice the player looks for first, from the member's voice group (until they pick a voice themselves). */
+const VOICE_GROUP_PRESET = { T1: '1.Tenor', T2: '2.Tenor', T3: '3.Tenor', B1: '1.Bass', B2: '2.Bass' };
+/* Other ways the same voice is written (lower case, without dots and spaces) -> the fixed name's key.
+   Same list as the name clean-up in db/migrations/013_voice_kind_and_favourite_voice.sql. */
+const VOICE_ALIASES = {
+  tenor1: '1tenor', '1t': '1tenor', t1: '1tenor', førstetenor: '1tenor',
+  tenor2: '2tenor', '2t': '2tenor', t2: '2tenor', andretenor: '2tenor',
+  tenor3: '3tenor', '3t': '3tenor', t3: '3tenor', tredjetenor: '3tenor',
+  bass1: '1bass', '1bas': '1bass', bas1: '1bass', '1b': '1bass', b1: '1bass', førstebass: '1bass',
+  bass2: '2bass', '2bas': '2bass', bas2: '2bass', '2b': '2bass', b2: '2bass', andrebass: '2bass',
+  miks: 'mix', tutti: 'mix', alle: 'mix',
+};
+const voiceKey = name => { const key = String(name || '').toLowerCase().replace(/[^0-9a-zæøå]/g, ''); return VOICE_ALIASES[key] || key; };
+/* What the player shows for a sound file: "2.Tenor", or "2.Tenor · MIDI". */
+const voiceLabel = file => file ? file.name + (file.kind === 'midi' ? ' · MIDI' : '') : '';
+/* Guesses voice and kind from an uploaded file name, e.g. "Bromance_2tenor_MIDI.mp3" -> 2.Tenor, midi.
+   name is '' when no fixed voice is in the file name. */
+function guessVoiceFromFileName(fileName) {
+  const base = String(fileName || '').replace(/\.[^.]+$/, '').toLowerCase();
+  const words = base.split(/[^0-9a-zæøå]+/).filter(Boolean);
+  const candidates = [...words, ...words.slice(1).map((word, index) => words[index] + word)];
+  const name = VOICE_PRESETS.find(preset => candidates.some(candidate => voiceKey(candidate) === voiceKey(preset))) || '';
+  return { name, kind: /midi/.test(base) ? 'midi' : 'voice' };
+}
 
 const KNOWLEDGE_LEVELS = [
   { value: 2, key: 'known', label: 'Kjent' },
@@ -201,6 +231,9 @@ document.addEventListener('alpine:init', () => {
   Alpine.store('ui', {
     toast: null,
     nestedMenu: [],
+    /* The page shown now, kept here so markup outside the page (the mini player) updates on soft navigation. */
+    page: PAGE_PATH,
+    search: location.search,
     notify(message, note = '') {
       this.toast = { message, note, id: Date.now() };
       clearTimeout(this.toastTimer);
@@ -246,6 +279,15 @@ document.addEventListener('alpine:init', () => {
         this.loadError = error;
       }
     },
+    /* Fetches the data again without touching the page state (the playlist player uses this while it plays, so the
+       next song is picked from today's lists). Throws when it fails; the data already loaded stays then. */
+    async refresh() {
+      const savesBefore = this.saveCount;
+      const database = await api.get('bootstrap.php');
+      if (this.saveCount !== savesBefore) return;   // something was saved meanwhile: this answer may be older than it, so keep the store
+      DB_TABLES.forEach(table => { if (Array.isArray(database[table])) this.db[table] = database[table]; });
+    },
+    saveCount: 0,   // counts saves and deletes, so refresh() never puts back data from before a save
 
     /* ---------- saving (api/save.php) ----------
        Every change goes to the server first; the store is only updated with what the server actually saved.
@@ -253,6 +295,7 @@ document.addEventListener('alpine:init', () => {
          save('songs', 12, { name: 'X' }, { song_genres: [{ genre_id: 3 }] })
        Both throw on failure (no access, invalid value, ...): catch and call $store.ui.fail(error). */
     async save(table, id, fields, children) {
+      this.saveCount++;
       const result = await api.post('save.php', { action: id ? 'update' : 'insert', table, id, fields, children });
       const row = result.row;
       const existing = this.db[table].find(entry => entry.id === row.id);
@@ -263,6 +306,7 @@ document.addEventListener('alpine:init', () => {
       return existing || row;
     },
     async remove(table, id) {
+      this.saveCount++;
       await api.post('save.php', { action: 'delete', table, id });
       this.db[table] = this.db[table].filter(row => row.id !== id);
     },
@@ -335,6 +379,8 @@ document.addEventListener('alpine:init', () => {
     get visibleSongs() {
       return this.db.songs.filter(song => this.canSeeSong(song)).sort((a, b) => a.name.localeCompare(b.name, 'nb'));
     },
+    /* The member's starred songs, in name order (Noter -> Favoritter). */
+    get favoriteSongs() { return this.visibleSongs.filter(song => this.isFavorite(song.id)) },
 
     /* ---------- song knowledge (member_songs: no row = ikke kjent) ---------- */
     memberSong(songId, memberId = this.currentMemberId) {
@@ -344,12 +390,26 @@ document.addEventListener('alpine:init', () => {
     isFavorite(songId) { return !!(this.memberSong(songId) || {}).is_favorite },
     setKnowledge(songId, knowledge) { return this.updateMemberSong(songId, { knowledge }) },
     toggleFavorite(songId) { return this.updateMemberSong(songId, { is_favorite: !this.isFavorite(songId) }) },
-    /* member_songs is sparse: a row only exists while knowledge > 0 or it is a favourite. */
+    /* The voice the member starred for this song: { name, kind }, or null. One per song. */
+    favoriteVoice(songId) {
+      const row = this.memberSong(songId);
+      return row && row.favorite_voice_name ? { name: row.favorite_voice_name, kind: row.favorite_voice_kind || 'voice' } : null;
+    },
+    isFavoriteVoice(songId, file) {
+      const favorite = this.favoriteVoice(songId);
+      return !!favorite && !!file && voiceKey(favorite.name) === voiceKey(file.name) && favorite.kind === (file.kind || 'voice');
+    },
+    /* Stars this sound file's voice for the song, replacing the one starred before. Starring the starred one removes it. */
+    toggleFavoriteVoice(songId, file) {
+      const remove = this.isFavoriteVoice(songId, file);
+      return this.updateMemberSong(songId, { favorite_voice_name: remove ? null : file.name, favorite_voice_kind: remove ? null : (file.kind || 'voice') });
+    },
+    /* member_songs is sparse: a row only exists while knowledge > 0, it is a favourite or it has a favourite voice. */
     async updateMemberSong(songId, changes) {
       const row = this.memberSong(songId);
-      const next = { knowledge: 0, is_favorite: false, ...row, ...changes };
+      const next = { knowledge: 0, is_favorite: false, favorite_voice_name: null, ...row, ...changes };
       try {
-        if (!next.knowledge && !next.is_favorite) { if (row) await this.remove('member_songs', row.id); }
+        if (!next.knowledge && !next.is_favorite && !next.favorite_voice_name) { if (row) await this.remove('member_songs', row.id); }
         else await this.save('member_songs', row && row.id, row ? changes : { song_id: songId, ...changes });
       } catch (error) {
         Alpine.store('ui').fail(error);
@@ -466,6 +526,7 @@ const MENU = [
     items: [
       { page: 'noter/toneangiver', label: 'Toneangiver' },
       { page: 'noter/sanger', label: 'Sanger' },
+      { page: 'noter/favoritter', label: 'Favoritter' },
       { repertoires: true },   // one entry per visible repertoire, see repertoireItems in siteLayout()
     ],
     admin: {
@@ -539,10 +600,14 @@ function findCurrentPlace() {
   }
   return { section: MENU[0], item: MENU[0], isAdmin: false };
 }
-const CURRENT = findCurrentPlace();
-const PAGE_ACCESS = CURRENT.isAdmin ? CURRENT.section.admin.access : CURRENT.item.access;
-
-if (PAGE_PATH !== 'logg-inn') document.title = `${CURRENT.isAdmin ? CURRENT.section.admin.label + ': ' : ''}${CURRENT.label || CURRENT.item.label} – ${CHOIR_NAME}`;
+let CURRENT, PAGE_ACCESS;
+/* Works out where the page is in the menu, who may see it and its title. Runs again on soft navigation. */
+function setCurrentPage() {
+  CURRENT = findCurrentPlace();
+  PAGE_ACCESS = CURRENT.isAdmin ? CURRENT.section.admin.access : CURRENT.item.access;
+  if (PAGE_PATH !== 'logg-inn') document.title = `${CURRENT.isAdmin ? CURRENT.section.admin.label + ': ' : ''}${CURRENT.label || CURRENT.item.label} – ${CHOIR_NAME}`;
+}
+setCurrentPage();
 
 function siteLayout() {
   return {
@@ -617,13 +682,17 @@ const ICONS = {
 };
 
 const ICON_SPRITE = `
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<svg id="icon-sprite" width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="icon-external" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M8 16 16 8M9.5 8H16v6.5"/></symbol>
   <symbol id="icon-play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.5v15l12.5-7.5z"/></symbol>
   <symbol id="icon-tempo" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8 21 10 4h4l2 17zM12 17l4-9M9.4 8h5.2"/></symbol>
   <symbol id="icon-pause"viewBox="0 0 24 24"><path fill="currentColor" d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></symbol>
   <symbol id="icon-back-10" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></g></symbol>
   <symbol id="icon-forward-10" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/></g></symbol>
+  <symbol id="icon-previous" viewBox="0 0 24 24"><path fill="currentColor" d="M6 5h2.2v14H6zM19 5v14L9 12z"/></symbol>
+  <symbol id="icon-next" viewBox="0 0 24 24"><path fill="currentColor" d="M15.8 5H18v14h-2.2zM5 5l10 7-10 7z"/></symbol>
+  <symbol id="icon-shuffle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.5c4.5 0 6.5 10 11 10H21M3 17h3.5c1.6 0 2.8-1.3 3.9-3M13.6 10c1.1-1.7 2.3-3 3.9-3H21M18 4l3 3-3 3M18 14l3 3-3 3"/></g></symbol>
+  <symbol id="icon-repeat-one" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/><path d="M11.2 10.2 12.4 9.5v5" stroke-width="1.6"/></g></symbol>
   <symbol id="icon-flame" viewBox="0 0 96 112"><path fill="currentColor" d="M48 4c4 17 30 29 30 62a30 30 0 0 1-60 0c0-14 7-23 14-29 0 12 5 18 11 20C40 43 38 26 48 4z"/></symbol>
   <symbol id="icon-download" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
   <symbol id="icon-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5 10 17 19 7"/></symbol>
@@ -648,7 +717,7 @@ const ICON_SPRITE = `
 </svg>`;
 
 const SITE_HEADER = `
-<div x-data="siteLayout()" @keydown.escape.window="closeMenus()">
+<div x-data="siteLayout()" data-site-header @keydown.escape.window="closeMenus()">
   <header class="site-header" x-show="showMenus">
     <div class="container site-header__inner">
       <a class="brand" :href="pageHref('hjem')">
@@ -716,7 +785,7 @@ const SITE_HEADER = `
           <span class="badge sub-menu__label" x-text="current.section.admin && current.section.admin.label"></span>
           <ul class="sub-menu__links">
             <template x-for="item in (current.section.admin ? current.section.admin.items : [])" :key="item.page">
-              <li><a class="sub-menu__link" :class="item.page === '${PAGE_PATH}' && 'is-active'" :href="pageHref(item.page)" x-text="item.label"></a></li>
+              <li><a class="sub-menu__link" :class="item.page === PAGE_PATH && 'is-active'" :href="pageHref(item.page)" x-text="item.label"></a></li>
             </template>
           </ul>
         </div>
@@ -774,20 +843,107 @@ const TOAST = `
   </template>
 </div>`;
 
-function buildLayout() {
-  document.head.insertAdjacentHTML('beforeend', `<link rel="icon" href="${LOGO_URL}">`);
-  if (PUBLIC_PAGES.includes(PAGE_PATH)) {
-    document.body.insertAdjacentHTML('beforeend', TOAST);   // login pages show their errors as toasts too
-    return;
-  }
-  const main = document.querySelector('main');
+/* Home screen app (manifest) and the icon. The manifest lets the app open full screen from the home screen. */
+const APP_HEAD_TAGS = `
+<link rel="icon" href="${LOGO_URL}">
+<link rel="manifest" href="${APP_ROOT}manifest.json" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="${APP_ROOT}img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Arme Riddere">
+<meta name="theme-color" content="#1d1e20">`;
+
+/* Wraps a page's own content in the loading / no-access states. */
+function wrapPage(main) {
   const pageContent = main.innerHTML;
   main.className = 'page';
   main.setAttribute('x-data', '');
   main.innerHTML = `<div class="container">${PAGE_STATES}<template x-if="$store.app.ready && canSeeThisPage()"><div>${pageContent}</div></template></div>`;
+}
+
+function buildLayout() {
+  document.head.insertAdjacentHTML('beforeend', APP_HEAD_TAGS);
+  if (PUBLIC_PAGES.includes(PAGE_PATH)) {
+    document.body.insertAdjacentHTML('beforeend', TOAST);   // login pages show their errors as toasts too
+    return;
+  }
+  wrapPage(document.querySelector('main'));
   document.body.insertAdjacentHTML('afterbegin', ICON_SPRITE + SITE_HEADER);
   document.body.insertAdjacentHTML('beforeend', TOAST);
 }
+
+/* ==================== Soft navigation (Noter, while the playlist player is on) ==================== */
+
+/* Every link is normally a full page load, which stops any sound. While the player (js/player.js) has something on,
+   links between these Noter pages swap only <main> and the header instead, so the sound keeps playing.
+   Links anywhere else (Hjem, Profil, Note Admin, ...) still load the page, and that stops the player on purpose. */
+const SOFT_NAV_PAGES = ['noter/sanger', 'noter/favoritter', 'noter/repertoar', 'noter/sang', 'noter/toneangiver', 'noter/ovingsplan'];
+let softNavUsed = false;
+
+function softNavPage(url) {
+  if (url.origin !== location.origin) return null;
+  const match = /\/noter\/([a-z]+)\.html$/.exec(url.pathname);   // not noter/admin/...: [a-z]+ stops at the slash
+  const page = match && 'noter/' + match[1];
+  return SOFT_NAV_PAGES.includes(page) ? page : null;
+}
+function softNavWanted() {
+  const player = window.Alpine && Alpine.store('player');
+  return SOFT_NAV_PAGES.includes(PAGE_PATH) && !!(player && player.mode);
+}
+
+/* Fetches the page, then swaps <main> and the header. Alpine starts the new parts by itself when they are added,
+   and stops the old ones (their destroy()) when they are removed. Anything going wrong = an ordinary page load. */
+async function softNavigate(href, push = true) {
+  const url = new URL(href, location.href);
+  try {
+    const response = await fetch(url, { credentials: 'same-origin' });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const page = doc.body.dataset.page, newMain = doc.querySelector('main');
+    if (!SOFT_NAV_PAGES.includes(page) || !newMain) throw new Error('Not a Noter page: ' + url.pathname);
+    // stylesheets the new page has that this one lacks
+    const ownSheets = [...document.querySelectorAll('link[rel="stylesheet"]')].map(link => link.href);
+    doc.querySelectorAll('link[rel="stylesheet"]').forEach(link => {
+      const sheet = new URL(link.getAttribute('href'), url).href;
+      if (!ownSheets.includes(sheet)) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: sheet }));
+    });
+    if (push) history.pushState({ softNav: true }, '', url);
+    softNavUsed = true;
+
+    PAGE_PATH = page;
+    document.body.dataset.page = page;
+    setCurrentPage();
+    Object.assign(Alpine.store('ui'), { page, search: url.search, nestedMenu: [] });
+
+    const main = document.createElement('main');
+    main.innerHTML = newMain.innerHTML;
+    insertPieces(main);
+    wrapPage(main);
+    document.querySelector('[data-site-header]').remove();
+    document.querySelector('main').replaceWith(main);
+    document.getElementById('icon-sprite').insertAdjacentHTML('afterend', SITE_HEADER);
+    window.scrollTo(0, 0);
+  } catch (error) {
+    console.error(error);
+    if (push) location.href = url.href; else location.reload();
+  }
+}
+
+document.addEventListener('click', event => {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link = event.target.closest('a[href]');
+  if (!link || link.target || link.hasAttribute('download') || !softNavWanted()) return;
+  const url = new URL(link.href, location.href);
+  if (!softNavPage(url)) return;
+  if (url.pathname === location.pathname && url.search === location.search && url.hash) return;   // a link inside the page
+  event.preventDefault();
+  softNavigate(url.href);
+});
+/* Back and forward after a soft navigation: the address changed, but the page did not. */
+window.addEventListener('popstate', () => {
+  if (!softNavUsed) return;
+  softNavPage(new URL(location.href)) ? softNavigate(location.href, false) : location.reload();
+});
 
 /* ==================== Admin tools: reusable forms, edit drawer, confirm step ==================== */
 

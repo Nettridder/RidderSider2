@@ -252,16 +252,16 @@ Stemmefiler. Én sang har mange. Hver fil har et visningsnavn og et filnavn.
 | updated_at | timestamp | NO | | current_timestamp() | ON UPDATE current_timestamp() |
 | created_by | int(11) → members.id | YES | | NULL | ON DELETE SET NULL |
 | song_id | int(11) → songs.id | NO | MUL | | ON DELETE CASCADE |
-| name | varchar(128) | NO | | | Visningsnavn, f.eks. "1. tenor", "Tutti", "Noter" |
-| file | varchar(255) | NO | | | Filnavn på disk |
-| voice | enum('T1','T2','T3','B1','B2') | YES | | NULL | Stemmen i sangen, NULL = alle/tutti. T3 finnes her fordi femstemte sanger har 3. tenor |
-| type | enum('audio','sheet','pitch') | NO | | 'audio' | `sheet` = noter/PDF, `pitch` = toneangiver-klipp |
-| sort_order | tinyint | NO | | 0 | Rekkefølge på sangsiden |
+| name | varchar(128) | NO | | | Stemmen. Normalt et av de faste navnene `1.Tenor`, `2.Tenor`, `3.Tenor`, `1.Bass`, `2.Bass`, `Mix`; andre navn (f.eks. "Baritone") er lov |
+| kind | enum('voice','midi') | NO | | 'voice' | Innspilt sang eller MIDI |
+| file | varchar(256) | NO | | | Filnavn i storage/songs/melody/ ("http..." = nettadresse) |
+| sort_order | smallint | NO | | 0 | Rekkefølge i spilleren, satt av Note Admin |
 
 Notater:
-- **`name` og `voice` er begge med.** `name` er fritekst for visning, `voice` er fast verdi så appen kan sortere og filtrere ("vis min stemme"). Uten `voice` må appen gjette stemme ut fra navnet.
-- **Toneangiver** = rad med `type = 'pitch'`. Toneangiver-siden: ikke-skjulte sanger med minst én slik rad.
+- **Faste stemmenavn.** Spilleren ("Spill alle") leter etter samme stemme på neste sang, så navnet må være likt på tvers av sanger. Note Admin velger fra en liste, men kan skrive et eget navn. Appen sammenligner uten punktum, mellomrom og store bokstaver (`voiceKey` i app/js/global.js), og kjenner også "Tenor 2", "2T", "Miks" o.l.
+- **Bare lydfiler.** PDF og toneangiver er kolonner på `songs` (`sheet_file`, `pitch_notes`), se 003_simplify_song_files.sql.
 - **Video** er ikke en stemmefil — den ene videoen per sang er `songs.choreography_url`.
+- **Radene byttes ut ved lagring** (save.php erstatter alle barn). Pek derfor aldri på en `song_voice_files.id` fra andre tabeller; bruk navn + kind (se `member_songs.favorite_voice_*`).
 
 ## genres
 
@@ -293,7 +293,7 @@ Mange-til-mange: én sang har flere sjangere.
 
 ## member_songs
 
-Kunnskap og favoritter. **Glissen:** rad finnes kun når `knowledge > 0` eller `is_favorite = 1`. Ingen rad = kan ikke, ikke favoritt. Går begge tilbake til standard, slettes raden.
+Kunnskap, favoritter og fast stemme. **Glissen:** rad finnes kun når `knowledge > 0`, `is_favorite = 1` eller en fast stemme er valgt. Ingen rad = kan ikke, ikke favoritt, ingen fast stemme. Går alt tilbake til standard, slettes raden.
 
 | Field | Type | Null | Key | Default | Extra |
 | - | - | - | - | - | - |
@@ -305,8 +305,10 @@ Kunnskap og favoritter. **Glissen:** rad finnes kun når `knowledge > 0` eller `
 | song_id | int(11) → songs.id | NO | MUL | | ON DELETE CASCADE |
 | knowledge | tinyint | NO | | 0 | 0 = ikke kjent, 1 = litt kjent, 2 = kjent |
 | is_favorite | bool | NO | | 0 | |
+| favorite_voice_name | varchar(128) | YES | | NULL | Stemmen medlemmet alltid vil høre på denne sangen (stjerne i stemmemenyen). NULL = ingen |
+| favorite_voice_kind | enum('voice','midi') | YES | | NULL | Hører til `favorite_voice_name` |
 
-`UNIQUE (member_id, song_id)`. Indeks `(song_id, knowledge)` for Sangkunnskap-admin.
+`UNIQUE (member_id, song_id)`, så det er maks én fast stemme per sang. Indeks `(song_id, knowledge)` for Sangkunnskap-admin.
 
 Vurderte alternativer:
 - **To tabeller** (`song_knowledge` + `song_favorites`): gyldig, renere hvis favoritter får egne felt (`favorited_at`, rekkefølge). Koster to spørringer på profilsiden.

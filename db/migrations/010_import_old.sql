@@ -43,6 +43,24 @@ SELECT ID, Oppretta, Oppdatert, Song_ID, TRIM(Stemme), TRIM(Mp3filnamn),
 FROM Stemmefiler
 WHERE Song_ID IN (SELECT ID FROM Songar) AND TRIM(Mp3filnamn) <> '';
 
+-- Clean the voice names so the playlist player can match them (same block as part 2 of 013_voice_kind_and_favourite_voice.sql):
+-- "MIDI" in a name -> kind midi; "1. tenor" / "Tenor 1" / "1T" -> 1.Tenor, "mix" / "Miks" -> Mix, and so on.
+UPDATE song_voice_files
+SET kind = 'midi',
+    name = TRIM(REGEXP_REPLACE(name, '(?i)[\\s_()\\[\\]-]*midi[\\s_()\\[\\]-]*', ' '))
+WHERE name LIKE '%midi%';
+UPDATE song_voice_files SET name = 'Mix' WHERE name = '';
+UPDATE song_voice_files
+SET name = CASE LOWER(REGEXP_REPLACE(name, '[^0-9A-Za-zÆØÅæøå]', ''))
+  WHEN '1tenor' THEN '1.Tenor' WHEN 'tenor1' THEN '1.Tenor' WHEN '1t' THEN '1.Tenor' WHEN 't1' THEN '1.Tenor' WHEN 'førstetenor' THEN '1.Tenor'
+  WHEN '2tenor' THEN '2.Tenor' WHEN 'tenor2' THEN '2.Tenor' WHEN '2t' THEN '2.Tenor' WHEN 't2' THEN '2.Tenor' WHEN 'andretenor' THEN '2.Tenor'
+  WHEN '3tenor' THEN '3.Tenor' WHEN 'tenor3' THEN '3.Tenor' WHEN '3t' THEN '3.Tenor' WHEN 't3' THEN '3.Tenor' WHEN 'tredjetenor' THEN '3.Tenor'
+  WHEN '1bass' THEN '1.Bass' WHEN 'bass1' THEN '1.Bass' WHEN '1bas' THEN '1.Bass' WHEN 'bas1' THEN '1.Bass' WHEN '1b' THEN '1.Bass' WHEN 'b1' THEN '1.Bass' WHEN 'førstebass' THEN '1.Bass'
+  WHEN '2bass' THEN '2.Bass' WHEN 'bass2' THEN '2.Bass' WHEN '2bas' THEN '2.Bass' WHEN 'bas2' THEN '2.Bass' WHEN '2b' THEN '2.Bass' WHEN 'b2' THEN '2.Bass' WHEN 'andrebass' THEN '2.Bass'
+  WHEN 'mix' THEN 'Mix' WHEN 'miks' THEN 'Mix' WHEN 'tutti' THEN 'Mix' WHEN 'alle' THEN 'Mix'
+  ELSE name
+END;
+
 -- Shows how many came over
 SELECT (SELECT COUNT(*) FROM songs) AS songs, (SELECT COUNT(*) FROM song_voice_files) AS sound_files,
        (SELECT COUNT(*) FROM songs WHERE sheet_file IS NOT NULL) AS with_pdf,

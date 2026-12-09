@@ -178,14 +178,22 @@
       <span class="field-error" x-show="FORM.showErrors && songProblems(FORM).gap" x-text="songProblems(FORM).gap"></span>
     </fieldset>
 
-    <!-- Sound files, in the order everyone sees them in the player (the first one plays by default). -->
+    <!-- Sound files, in the order everyone sees them in the player. The playlist player looks for a member's voice by
+         name, so use the fixed names (1.Tenor, 2.Tenor, 3.Tenor, 1.Bass, 2.Bass, Mix) when they fit; any other name works too. -->
     <fieldset class="field form-grid__full">
       <legend>Lydfiler</legend>
+      <datalist id="ID-voice-presets"><template x-for="preset in VOICE_PRESETS" :key="preset"><option :value="preset"></option></template></datalist>
       <div class="repeatable-rows">
         <template x-for="(fileRow, index) in FORM.files" :key="fileRow.rowKey">
           <div class="repeatable-row song-file-row">
             <label class="field song-file-row__name" :for="'ID-file-name-' + fileRow.rowKey">Stemme
-              <input :id="'ID-file-name-' + fileRow.rowKey" class="input" type="text" x-model="fileRow.name" placeholder="For eksempel 1. tenor eller Mix">
+              <input :id="'ID-file-name-' + fileRow.rowKey" class="input" type="text" x-model="fileRow.name" list="ID-voice-presets" placeholder="Velg, f.eks. 2.Tenor eller Mix">
+            </label>
+            <label class="field song-file-row__kind" :for="'ID-file-kind-' + fileRow.rowKey">Type
+              <select :id="'ID-file-kind-' + fileRow.rowKey" class="input" x-model="fileRow.kind">
+                <option value="voice">Innspilt</option>
+                <option value="midi">MIDI</option>
+              </select>
             </label>
             <div class="song-file-row__order">
               <button type="button" class="icon-button" @click="moveSoundRow(index, -1, FORM)" :disabled="index === 0" :aria-label="'Flytt ' + (fileRow.name || 'lydfilen') + ' opp'"><svg aria-hidden="true"><use href="#icon-up"/></svg></button>

@@ -519,3 +519,27 @@ Still open / needs Kristian:
 - Tested on a local MariaDB:
   - The API: PDF and DOCX upload, replacing a file, a zip named .pdf refused, .txt refused, no title refused, a normal member refused, `save.php` refusing `file`, and a member downloading a document.
   - In the browser: upload, editing with a new file, and the tile picker saved and still selected after reload.
+
+### 2026-12-09: playlist player (Spill alle), voice names, Favoritter page
+- **Database** (`db/migrations/013_voice_kind_and_favourite_voice.sql`, also in `001_schema.sql` for a fresh database):
+  - `song_voice_files.kind` is `'voice'` or `'midi'`.
+  - Voice names are cleaned to the fixed names 1.Tenor, 2.Tenor, 3.Tenor, 1.Bass, 2.Bass and Mix. "MIDI" in a name moves to `kind`.
+  - `010_import_old.sql` does the same name clean-up, so the prod import comes out the same.
+  - `member_songs.favorite_voice_name` + `favorite_voice_kind` hold the starred voice per song. This is name + kind, not a file id, because saving a song replaces its file rows.
+- **Player** (`app/js/player.js`, loaded on the Noter pages):
+  - Uses one `<audio>` element with Media Session, so lock screen and control centre work.
+  - "Spill alle" and shuffle on Sanger, Favoritter and each repertoire.
+  - Play on the song page plays one song. Next and previous skip songs in a list, or jump ±10 s for one song.
+  - Repeat one song works in both modes.
+  - The mini player sits under the header and opens the song page when tapped.
+  - All rules are in the comment at the top of player.js.
+- **Soft navigation** (`global.js`): while the player is on, links between Noter pages (not Note Admin) swap `<main>` and the header instead of loading the page, so the sound keeps playing. Any other link loads the page and stops the sound.
+- **Favourites:** the favourites box on Sanger is gone. Favoritter is its own page in the Noter sub menu, before the repertoires.
+- **Home screen app:** `app/manifest.json`, icons in `app/img/`, and apple meta tags added from `buildLayout()`.
+- **Note Admin → Sanger:**
+  - The Stemme field suggests the fixed names.
+  - The new Type field is Innspilt or MIDI.
+  - A new file guesses its voice from the file name.
+- **Tested:**
+  - In Chrome against a mocked API: list order, the skip/fallback/memory rules, prev within 3 s and after, soft navigation and back, single mode, ±10 s, repeat, favourite voice, Stemmefiler stopping the player, and retry-then-stop on a broken file.
+  - **Still to test:** one iPhone (Safari and home screen) and one Android, screen locked for 30+ minutes, plus the migration on the dev database.

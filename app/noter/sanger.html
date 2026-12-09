@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="../css/songs.css">
 <script defer src="../js/global.js"></script>
 <script defer src="../js/songs.js"></script>
+<script defer src="../js/player.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
 </head>
 <body data-page="noter/sanger">
@@ -40,12 +41,7 @@
       </select>
     </div>
 
-    <!-- Favorite songs (star) first, in a box with a gold line; they are in the full list below too -->
-    <section class="favorite-box" x-show="favoriteSongs.length" aria-label="Favoritter">
-      <h2 class="favorite-box__title">Favoritter</h2>
-      <div data-piece="favorite-song-list"></div>
-    </section>
-
+    <div data-piece="play-all"></div>
     <div data-piece="song-list"></div>
   </div>
 </main>

@@ -1,0 +1,14 @@
+{
+  "name": "Mannskoret Arme Riddere",
+  "short_name": "Arme Riddere",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1d1e20",
+  "theme_color": "#1d1e20",
+  "lang": "nb",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

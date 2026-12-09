@@ -7,9 +7,9 @@
 <title>Sang – Mannskoret Arme Riddere</title>
 <link rel="stylesheet" href="../css/global.css">
 <link rel="stylesheet" href="../css/songs.css">
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script defer src="../js/global.js"></script>
 <script defer src="../js/songs.js"></script>
+<script defer src="../js/player.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
 </head>
 <body data-page="noter/sang">
@@ -38,27 +38,42 @@
           </template>
           <template x-if="tracks.length">
             <div class="player__controls" role="group" aria-label="Lydspiller kontroller">
-              <button type="button" class="player__play" @click="togglePlay()" :aria-label="isPlaying ? 'Pause' : 'Spill av'">
-                <svg aria-hidden="true"><use :href="isPlaying ? '#icon-pause' : '#icon-play'"/></svg>
+              <!-- Left and right of play: skip songs when a list plays, else 10 seconds back / forward -->
+              <button type="button" class="player__skip" @click="stepBack()" :aria-label="stepsSkipSongs ? 'Forrige sang' : 'Tilbake 10 sekunder'" :title="stepsSkipSongs ? 'Forrige sang' : 'Tilbake 10 sekunder'">
+                <svg aria-hidden="true"><use :href="stepsSkipSongs ? '#icon-previous' : '#icon-back-10'"/></svg>
+              </button>
+              <button type="button" class="player__play" @click="togglePlay()" :aria-label="shownPlaying ? 'Pause' : 'Spill av'">
+                <svg aria-hidden="true"><use :href="shownPlaying ? '#icon-pause' : '#icon-play'"/></svg>
+              </button>
+              <button type="button" class="player__skip" @click="stepForward()" :aria-label="stepsSkipSongs ? 'Neste sang' : 'Fram 10 sekunder'" :title="stepsSkipSongs ? 'Neste sang' : 'Fram 10 sekunder'">
+                <svg aria-hidden="true"><use :href="stepsSkipSongs ? '#icon-next' : '#icon-forward-10'"/></svg>
               </button>
 
               <div class="player__timeline">
-                <input class="player__seek" type="range" min="0" :max="duration || 0" step="0.1" :value="currentTime" @input="seekTo(Number($event.target.value))" aria-label="Posisjon i sangen"
-                       :style="`--progress:${duration ? currentTime / duration * 100 : 0}%`">
-                <div class="player__times"><span x-text="format.duration(currentTime)"></span><span x-text="format.duration(duration)"></span></div>
+                <input class="player__seek" type="range" min="0" :max="shownDuration || 0" step="0.1" :value="shownTime" @input="seekTo(Number($event.target.value))" aria-label="Posisjon i sangen"
+                       :style="`--progress:${shownDuration ? shownTime / shownDuration * 100 : 0}%`">
+                <div class="player__times"><span x-text="format.duration(shownTime)"></span><span x-text="format.duration(shownDuration)"></span></div>
               </div>
+
+              <button type="button" class="player__skip" :aria-pressed="player.repeatOne" @click="player.toggleRepeat()" aria-label="Gjenta sangen" title="Gjenta sangen">
+                <svg aria-hidden="true"><use href="#icon-repeat-one"/></svg>
+              </button>
 
               <div class="player__voice-dropdown">
                 <div class="player__voice-select" @click.away="showVoiceMenu = false">
-                  <button type="button" class="button button--secondary" @click="toggleVoiceMenu()" :aria-label="'Stemme: ' + (selectedTrack ? selectedTrack.name : '')">
-                    <span class="player__voice-label" x-text="groupIds ? 'Stemmefiler' : selectedTrack ? selectedTrack.name : 'Stemme'" x-effect="fitVoiceLabel($el, groupIds, selectedTrack)"></span>
+                  <button type="button" class="button button--secondary" @click="toggleVoiceMenu()" :aria-label="'Stemme: ' + voiceLabel(shownTrack)">
+                    <span class="player__voice-label" x-text="groupIds ? 'Stemmefiler' : shownTrack ? voiceLabel(shownTrack) : 'Stemme'" x-effect="fitVoiceLabel($el, groupIds, shownTrack)"></span>
                   </button>
-                  <!-- The sound files in the order Note Admin set -->
+                  <!-- The sound files in the order Note Admin set. The star: always this voice for this song. -->
                   <div class="dropdown" x-show="showVoiceMenu">
                     <template x-for="track in tracks" :key="track.id">
-                      <button type="button" class="dropdown-item" @click="selectTrack(track); showVoiceMenu = false" :class="!groupIds && selectedTrack === track && 'dropdown-item--active'">
-                        <span x-text="track.name"></span>
-                      </button>
+                      <div class="dropdown-item dropdown-item--voice" :class="!groupIds && shownTrack === track && 'dropdown-item--active'">
+                        <button type="button" class="dropdown-item__main" @click="selectTrack(track); showVoiceMenu = false" x-text="voiceLabel(track)"></button>
+                        <button type="button" class="voice-star" :aria-pressed="app.isFavoriteVoice(song.id, track)" @click="app.toggleFavoriteVoice(song.id, track)"
+                                :aria-label="app.isFavoriteVoice(song.id, track) ? 'Ikke lenger fast stemme' : 'Alltid denne stemmen for sangen'" :title="app.isFavoriteVoice(song.id, track) ? 'Ikke lenger fast stemme' : 'Alltid denne stemmen for sangen'">
+                          <svg aria-hidden="true"><use :href="app.isFavoriteVoice(song.id, track) ? '#icon-star-fill' : '#icon-star'"/></svg>
+                        </button>
+                      </div>
                     </template>
                   </div>
                 </div>
@@ -163,8 +178,14 @@
             <ul class="voice-files">
               <template x-for="track in tracks" :key="track.id">
                 <li class="voice-files__row">
-                  <label class="voice-files__choice"><input type="checkbox" :value="track.id" x-model.number="chosenIds" :aria-label="'Velg ' + track.name"><span class="voice-files__name" x-text="track.name"></span></label>
-                  <a class="button button--secondary button--small" :href="track.url" :download="track.downloadName"><svg aria-hidden="true"><use href="#icon-download"/></svg>Last ned</a>
+                  <label class="voice-files__choice"><input type="checkbox" :value="track.id" x-model.number="chosenIds" :aria-label="'Velg ' + voiceLabel(track)"><span class="voice-files__name" x-text="voiceLabel(track)"></span></label>
+                  <div class="voice-files__actions">
+                    <button type="button" class="voice-star" :aria-pressed="app.isFavoriteVoice(song.id, track)" @click="app.toggleFavoriteVoice(song.id, track)"
+                            :aria-label="app.isFavoriteVoice(song.id, track) ? 'Ikke lenger fast stemme' : 'Alltid denne stemmen for sangen'" :title="app.isFavoriteVoice(song.id, track) ? 'Ikke lenger fast stemme' : 'Alltid denne stemmen for sangen'">
+                      <svg aria-hidden="true"><use :href="app.isFavoriteVoice(song.id, track) ? '#icon-star-fill' : '#icon-star'"/></svg>
+                    </button>
+                    <a class="button button--secondary button--small" :href="track.url" :download="track.downloadName"><svg aria-hidden="true"><use href="#icon-download"/></svg>Last ned</a>
+                  </div>
                 </li>
               </template>
             </ul>

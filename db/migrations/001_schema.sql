@@ -187,8 +187,11 @@ CREATE TABLE song_voice_files (
   created_by  int(11)      NULL,
   updated_by  int(11)      NULL,
   song_id     int(11)      NOT NULL,
-  -- What the track is called in the player, free text (old Stemmefiler.Stemme), e.g. "1. tenor", "Mix".
+  -- The voice, shown in the player (old Stemmefiler.Stemme). Normally one of the fixed names 1.Tenor, 2.Tenor, 3.Tenor,
+  -- 1.Bass, 2.Bass, Mix (the playlist player matches on them); any other name is allowed, e.g. "Baritone".
   name        varchar(128) NOT NULL,
+  -- Recorded singing or MIDI. The playlist player tries the same voice in the same kind first, then the other kind.
+  kind        enum('voice','midi') NOT NULL DEFAULT 'voice',
   -- File name in storage/songs/melody/ (old Stemmefiler.Mp3filnamn). "http..." = web address.
   file        varchar(256) NOT NULL,
   -- Order in the player, set by Note Admin. Everyone sees the same order; the first one is chosen by default.
@@ -231,7 +234,7 @@ CREATE TABLE song_genres (
   CONSTRAINT fk_song_genres_updated_by FOREIGN KEY (updated_by) REFERENCES members (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Sparse: a row exists only when knowledge > 0 or is_favorite = 1.
+-- Sparse: a row exists only when knowledge > 0, is_favorite = 1 or a favourite voice is set.
 CREATE TABLE member_songs (
   id           int(11)    NOT NULL AUTO_INCREMENT,
   created_at   timestamp  NOT NULL DEFAULT current_timestamp(),
@@ -242,6 +245,10 @@ CREATE TABLE member_songs (
   song_id      int(11)    NOT NULL,
   knowledge    tinyint    NOT NULL DEFAULT 0,
   is_favorite  tinyint(1) NOT NULL DEFAULT 0,
+  -- The voice this member always wants for this song in the player (name + kind of a song_voice_files row).
+  -- Name + kind, not a file id: saving a song in Note Admin replaces its sound file rows. NULL = none chosen.
+  favorite_voice_name  varchar(128)          NULL,
+  favorite_voice_kind  enum('voice','midi')  NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_member_songs (member_id, song_id),
   KEY ix_member_songs_song (song_id, knowledge),

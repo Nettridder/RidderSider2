@@ -60,7 +60,7 @@ const WRITE_RULES = [
     'columns' => ['name', 'lyrics', 'choreography_url', 'sheet_file', 'pitch_notes', 'pitch_gap_ms', 'is_secret'],
     'children' => [
       'song_genres' => ['fk' => 'song_id', 'columns' => ['genre_id']],
-      'song_voice_files' => ['fk' => 'song_id', 'columns' => ['name', 'file', 'sort_order']],
+      'song_voice_files' => ['fk' => 'song_id', 'columns' => ['name', 'kind', 'file', 'sort_order']],
     ],
   ]]],
   'genres' => ['rules' => ['noteadmin' => ['ops' => ALL_OPS, 'columns' => ['name', 'sort_order']]]],
@@ -69,8 +69,8 @@ const WRITE_RULES = [
     'columns' => ['name', 'is_visible', 'hidden_for_former', 'sort_order'],
     'children' => ['repertoire_songs' => ['fk' => 'repertoire_id', 'columns' => ['song_id', 'sort_order']]],
   ]]],
-  // Song knowledge and favourites: every member sets their own.
-  'member_songs' => ['owner' => 'member_id', 'rules' => ['self' => ['ops' => ALL_OPS, 'columns' => ['song_id', 'knowledge', 'is_favorite']]]],
+  // Song knowledge, favourites and the favourite voice per song: every member sets their own.
+  'member_songs' => ['owner' => 'member_id', 'rules' => ['self' => ['ops' => ALL_OPS, 'columns' => ['song_id', 'knowledge', 'is_favorite', 'favorite_voice_name', 'favorite_voice_kind']]]],
 
   /* ---------- practice ---------- */
   'practice_plans' => ['rules' => ['noteadmin' => ['ops' => ALL_OPS, 'columns' => ['date', 'title', 'description']]]],

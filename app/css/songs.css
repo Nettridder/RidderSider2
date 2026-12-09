@@ -25,11 +25,18 @@
 .song-list__link { min-width: 0; }
 .song-list__link:hover .list__title > span:first-child { text-decoration: underline; text-decoration-color: var(--color-accent); text-underline-offset: 4px; }
 .song-list__favorite { width: 0.85rem; height: 0.85rem; color: var(--color-gold); margin-left: 0.4rem; vertical-align: -0.1em; }
-/* Favorites box at the top of Sanger: only this box has the gold line on the left */
-.favorite-box { border-left: 4px solid var(--color-gold); padding-left: 1rem; margin-bottom: 1.75rem; }
-.favorite-box__title { margin: 0 0 0.25rem; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-gold); }
 .song-list__media { display: inline-flex; gap: 0.35rem; margin-left: 0.6rem; vertical-align: -0.15em; }
 .song-list__media svg { width: 0.9rem; height: 0.9rem; color: var(--color-text-faint); }
+/* The song the player is on */
+.song-list__row.is-playing .list__title > span:first-child { color: var(--color-accent-bright); }
+
+/* "Spill alle" and shuffle at the top of Sanger, Favoritter and a repertoire */
+.play-all { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1.25rem; }
+.play-all__play { border-radius: 999px; padding-left: 1.1rem; padding-right: 1.3rem; }
+.play-all__play svg { margin-right: 0.15rem; }
+.play-all__shuffle { width: 2.6rem; height: 2.6rem; border-radius: 50%; }
+.play-all__shuffle svg { width: 1.2rem; height: 1.2rem; }
+.play-all__shuffle[aria-pressed="true"] { color: var(--color-accent-bright); border-color: var(--color-accent); }
 
 /* ==================== Sanger (noter/sanger) ==================== */
 
@@ -85,6 +92,14 @@
 .dropdown-item { display: flex; width: 100%; padding: 0.6rem 0.9rem; background: none; border: none; text-align: left; cursor: pointer; color: var(--color-text); font-size: 0.95rem; align-items: center; justify-content: space-between; gap: 0.6rem; }
 .dropdown-item:hover { background: var(--color-surface-raised); }
 .dropdown-item--active { background: var(--color-accent-soft); color: var(--color-accent-bright); font-weight: 500; }
+/* Voice menu row: the voice, and a star for "always this voice for this song" */
+.dropdown-item--voice { padding: 0; cursor: default; }
+.dropdown-item--voice > .dropdown-item__main { flex: 1; min-width: 0; padding: 0.6rem 0 0.6rem 0.9rem; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+.voice-star { flex: none; width: 2.4rem; align-self: stretch; display: grid; place-items: center; background: none; border: 0; padding: 0; color: var(--color-text-faint); cursor: pointer; }
+.voice-star svg { width: 1rem; height: 1rem; }
+.voice-star:hover { color: var(--color-text); }
+.voice-star[aria-pressed="true"] { color: var(--color-gold); }
+.player__skip[aria-pressed="true"] { color: var(--color-accent-bright); }
 .player__speed { position: relative; flex: none; }
 .dropdown--narrow { min-width: 6rem; }
 .player__timeline { flex: 1; min-width: 0; margin: 0 0.5rem; }
@@ -148,6 +163,8 @@
 .voice-files__choice { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; cursor: pointer; }
 .voice-files__choice input { width: 1.1rem; height: 1.1rem; accent-color: var(--color-accent); flex: none; }
 .voice-files__name { font-weight: 500; }
+.voice-files__actions { display: flex; align-items: center; gap: 0.4rem; flex: none; }
+.voice-files__actions .voice-star { width: 2.2rem; height: 2.2rem; }
 .voice-files__play { display: flex; align-items: center; gap: 1.25rem; margin-bottom: 1rem; }
 .voice-files__play .button svg { width: 1rem; height: 1rem; margin-right: 0.4rem; }
 .lyrics { margin: 0; white-space: pre-line; font-family: var(--font-heading); font-size: 1.15rem; line-height: 1.65; max-width: 34rem; }
@@ -192,8 +209,13 @@
 .song-admin-list { --columns: minmax(0, 1.3fr) minmax(0, 1fr) 11rem auto; --columns-narrow: minmax(0, 1fr) auto; }
 .genre-admin-list { --columns: minmax(0, 1fr) 6rem auto; --columns-narrow: minmax(0, 1fr) auto; }
 .genre-admin-list .admin-list__row { min-height: 3.4rem; }
-/* Sound file row: Stemme, move up/down and remove on the first line; the file name gets its own full-width line. */
-.song-file-row { grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; }
+/* Sound file row: Stemme, Type (recorded / MIDI), move up/down and remove on the first line; the file name gets its own full-width line. */
+.song-file-row { grid-template-columns: minmax(0, 1fr) 7.5rem auto auto; align-items: end; }
+@media (max-width: 520px) {   /* phones: Type gets its own line, so the voice name has room */
+  .song-file-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .song-file-row__kind { grid-column: 1 / -1; grid-row: 2; }
+  .song-file-row__file { grid-row: 3; }
+}
 .song-file-row__order { display: flex; gap: 0.2rem; }
 .song-file-row__file { grid-column: 1 / -1; }
 .song-file-row__file .file-picker .input, .song-sheet-picker .input { flex: 1; min-width: 0; }

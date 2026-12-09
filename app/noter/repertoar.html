@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="../css/songs.css">
 <script defer src="../js/global.js"></script>
 <script defer src="../js/songs.js"></script>
+<script defer src="../js/player.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
 </head>
 <body data-page="noter/repertoar">
@@ -34,6 +35,7 @@
             <p class="page-header__intro" x-text="songs.length + ' sanger i konsertrekkefølge. Fargen viser hvor godt du kan sangen.'"></p>
           </div>
         </div>
+        <div data-piece="play-all"></div>
         <div data-piece="song-list"></div>
         <p class="hint repertoire-hint">Endre hvor godt du kan en sang i <a class="text-link" href="sanger.html">sangvisningen</a>.</p>
       </div>

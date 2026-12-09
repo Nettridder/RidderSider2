@@ -56,14 +56,14 @@ function pitchPlayer() {
   };
 }
 
-/* ==================== Shared: song list (used by Sanger and Repertoar; the page provides `songs` and `emptySongListText`) ==================== */
+/* ==================== Shared: song list (used by Sanger, Favoritter and Repertoar; the page provides `songs` and `emptySongListText`) ==================== */
 
-/* `list` = the name of the song array on the page. `starred` = this is the main list: favorites get a star and the empty text shows.
-   The favorites box at the top of Sanger uses starred = false: its gold line (see css) marks them instead. */
+/* `list` = the name of the song array on the page. `starred` = favorites get a star and the empty text shows.
+   The song the playlist player is on is marked (is-playing). */
 const songListMarkup = (list, starred) => `
 <ul class="list song-list">
   <template x-for="song in ${list}" :key="song.id">
-    <li class="list__row song-list__row">
+    <li class="list__row song-list__row" :class="$store.player && $store.player.mode && $store.player.songId === song.id && 'is-playing'">
       <span class="knowledge-dot" :class="'knowledge-dot--' + knowledgeLevel($store.app.knowledgeOf(song.id)).key"
             :title="knowledgeLevel($store.app.knowledgeOf(song.id)).label" role="img" :aria-label="knowledgeLevel($store.app.knowledgeOf(song.id)).label"></span>
       <a class="song-list__link" :href="pageHref('noter/sang') + '?id=' + song.id">
@@ -85,7 +85,6 @@ const songListMarkup = (list, starred) => `
   </template>
 </ul>${starred ? '<p class="empty-state" x-show="!songs.length" x-text="emptySongListText"></p>' : ''}`;
 registerPiece('song-list', songListMarkup('songs', true));
-registerPiece('favorite-song-list', songListMarkup('favoriteSongs', false));
 
 /* ==================== Sanger (noter/sanger) ==================== */
 
@@ -95,7 +94,8 @@ function songLibraryPage() {
     knowledgeFilter: null,
     genreFilter: 0,
     get app() { return this.$store.app },
-    get favoriteSongs() { return this.songs.filter(song => this.app.isFavorite(song.id)) },   // same search and filters as the list; they also stay in the list below
+    /* "Spill alle" plays every song you can see, A–Å, whatever the search and filters show. */
+    playlist: { type: 'all', id: null, name: 'Alle sanger' },
     countWithKnowledge(level) { return this.app.visibleSongs.filter(song => this.app.knowledgeOf(song.id) === level).length },
     emptySongListText: 'Ingen sanger passer. Prøv et kortere søk eller en annen farge.',
     get songs() {
@@ -106,6 +106,17 @@ function songLibraryPage() {
         (!this.genreFilter || this.app.songGenreIds(song.id).includes(this.genreFilter)));
     },
     knowledgeLevel,
+  };
+}
+
+/* ==================== Favoritter (noter/favoritter) ==================== */
+
+function favoritesPage() {
+  return {
+    get app() { return this.$store.app },
+    emptySongListText: 'Ingen favoritter ennå. Trykk på stjernen på en sang for å legge den til her.',
+    get songs() { return this.app.favoriteSongs },   // A–Å
+    playlist: { type: 'favorites', id: null, name: 'Favoritter' },
   };
 }
 
@@ -121,6 +132,8 @@ function repertoirePage() {
     },
     emptySongListText: 'Repertoaret er tomt ennå.',
     get songs() { return this.repertoire ? this.app.repertoireSongIds(this.repertoire.id).map(id => this.app.song(id)).filter(Boolean) : [] },
+    /* "Spill alle" plays the repertoire in concert order. */
+    get playlist() { return this.repertoire ? { type: 'repertoire', id: this.repertoire.id, name: this.repertoire.name } : null },
     init() {
       this.$watch('repertoire', () => this.showRepertoireTitle());
       this.showRepertoireTitle();
@@ -134,11 +147,29 @@ function repertoirePage() {
 
 /* ==================== Sang (noter/sang) ==================== */
 
+/* pdf.js is loaded the first time notes are shown, so the song page also works when it is opened without a page load
+   (soft navigation, see global.js). */
+const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+const loadedScripts = {};
+function loadScriptOnce(src) {
+  loadedScripts[src] = loadedScripts[src] || new Promise((resolve, reject) => {
+    const script = Object.assign(document.createElement('script'), { src, onload: resolve });
+    script.onerror = () => { delete loadedScripts[src]; reject(new Error('Kunne ikke laste ' + src)); };
+    document.head.append(script);
+  });
+  return loadedScripts[src];
+}
+
+/* The song page has two players:
+   - The main one (play, voice, tempo at the top) is the playlist player in js/player.js: play here plays this song
+     once ("one song" mode). While the player is on this song, from a list or not, this page shows it.
+   - Stemmefiler: several voices at once, in sync, through Web Audio. Starting one stops the other. */
 function songPage() {
   const SYNC_TOLERANCE_SECONDS = 0.12;
   const audioByTrackId = new Map();
   const gainByTrackId = new Map();
   let audioContext = null;
+  let onPageHide = null, onPlayerStart = null;
   /* marker drawing: blue, a fixed thin line (as a fraction of the page width) so every note is small and neat */
   const INK_COLOR = '#1f4fff', INK_WIDTH = 0.0032, INK_MIN_STEP = 0.0012, INK_ERASER_RADIUS = 0.014;
   let inkStrokes = [], inkCanvases = [], inkSaveTimer = null, inkHistory = [];
@@ -165,7 +196,16 @@ function songPage() {
     playerOpen: localStorage.getItem('playerOpen') === 'true',
 
     get app() { return this.$store.app },
+    get player() { return this.$store.player },
     get song() { const song = this.app.song(this.songId); return this.app.canSeeSong(song) ? song : null },
+    /* The main player shows the playlist player while it is on this song (not in Stemmefiler mode). */
+    get followsPlayer() { return !this.groupIds && !!this.player.mode && this.player.songId === this.songId },
+    get shownTrack() { return (this.followsPlayer && this.player.track && this.tracks.find(track => track.id === this.player.track.id)) || this.selectedTrack },
+    get shownPlaying() { return this.followsPlayer ? this.player.playing : this.isPlaying },
+    get shownTime() { return this.followsPlayer ? this.player.position : this.currentTime },
+    get shownDuration() { return this.followsPlayer ? this.player.duration || this.duration : this.duration },
+    /* Playing from a list: the step buttons skip songs. Otherwise they jump 10 seconds. */
+    get stepsSkipSongs() { return this.followsPlayer && this.player.mode === 'playlist' },
     get startNotes() { return this.app.songStartNotes(this.songId) },
     get noteGap() { return this.app.songNoteGap(this.songId) },
     get playingTracks() {
@@ -189,10 +229,12 @@ function songPage() {
       if (!this.song) return;
       document.title = `${this.song.name} – Mannskoret Arme Riddere`;
       this.tracks = this.app.songAudioFiles(this.song.id).map(file => ({
-        id: file.id, name: file.name, url: songFileUrl('audio', file.file),
-        downloadName: `${this.song.name} – ${file.name}.${(/\.(\w{2,5})$/.exec(file.file) || [])[1] || 'mp3'}`,   // name the saved file gets
+        id: file.id, song_id: file.song_id, name: file.name, kind: file.kind || 'voice', file: file.file, url: songFileUrl('audio', file.file),
+        downloadName: `${this.song.name} – ${voiceLabel(file)}.${(/\.(\w{2,5})$/.exec(file.file) || [])[1] || 'mp3'}`,   // name the saved file gets
       }));
-      this.selectedTrack = this.tracks[0] || null;
+      // The same voice the playlist player would pick: the starred one, the one picked last, the voice group, Mix, the top one.
+      this.selectedTrack = playerRules.pickTrack(this.tracks, this.player.wantedVoice, this.app.favoriteVoice(this.song.id));
+      this.speed = this.player.rate;
       if (!this.sheetUrl && this.song.choreography_url) this.activeTab = 'video';
       else if (!this.sheetUrl && this.song.lyrics) this.activeTab = 'lyrics';
       this.tracks.forEach(track => {
@@ -204,21 +246,39 @@ function songPage() {
         audio.addEventListener('ended', () => { if (audio === this.leadAudio) this.onEnded(); });
         audioByTrackId.set(track.id, audio);
       });
-      window.addEventListener('pagehide', () => {
+      onPageHide = () => {
         this.pause();
         if (inkSaveTimer) navigator.sendBeacon(API_URL + 'drawing.php', new Blob([JSON.stringify({ song_id: this.song.id, strokes: inkStrokes })], { type: 'application/json' }));   // a drawing not saved yet
-      });
+      };
+      onPlayerStart = () => { if (this.groupIds) { this.pause(); this.groupIds = null; this.applyAudible(); } };
+      window.addEventListener('pagehide', onPageHide);
+      window.addEventListener('player-start', onPlayerStart);
       this.$watch('chosenIds', () => this.applyAudible());
       if (this.sheetUrl) this.renderPdf(this.sheetUrl);
     },
+    /* Leaving the page without a page load (soft navigation): stop the Stemmefiler player and save the drawing.
+       The main player (js/player.js) keeps playing. */
+    destroy() {
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('player-start', onPlayerStart);
+      this.pause();
+      this.stopNotes();
+      audioByTrackId.forEach(audio => { audio.removeAttribute('src'); audio.load(); });
+      audioByTrackId.clear();
+      gainByTrackId.clear();
+      if (audioContext) audioContext.close().catch(() => {});
+      audioContext = null;
+      if (inkSaveTimer) this.saveDrawing();
+    },
 
     async renderPdf(url) {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
       await this.$nextTick();   // #sheet-pages is inside an x-if that Alpine draws just after start
       const container = document.getElementById('sheet-pages');
       if (!container) return;
       let pdf;
       try {
+        await loadScriptOnce(PDFJS_URL);
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
         pdf = await pdfjsLib.getDocument(url).promise;
       } catch (error) {
         container.innerHTML = '<p class="empty-state">Fant ikke notefilen. Si fra til Note Admin.</p>';
@@ -404,8 +464,31 @@ function songPage() {
       } catch (error) { audioContext = null; }
     },
     applySpeed() { audioByTrackId.forEach(audio => { audio.playbackRate = this.speed; }); },
-    setSpeed(speed) { this.speed = speed; this.applySpeed(); this.showSpeedMenu = false; },
+    setSpeed(speed) { this.speed = speed; this.applySpeed(); this.player.setRate(speed); this.showSpeedMenu = false; },
 
+    /* ---------- the main player ---------- */
+    /* Play / pause. Stemmefiler mode: its own player. The player on this song: pause or go on (a list keeps going).
+       Otherwise: play this song once, in the chosen voice, from where the timeline is. */
+    togglePlay() {
+      if (this.groupIds) { this.isPlaying ? this.pause() : this.play(); return; }
+      if (this.followsPlayer) { this.player.toggle(); return; }
+      if (!this.selectedTrack) return;
+      const from = this.currentTime;
+      this.player.setRate(this.speed);
+      this.player.playSong(this.songId, this.selectedTrack);
+      if (from > 0) this.player.seek(from);
+    },
+    seekTo(seconds) {
+      if (this.followsPlayer) { this.player.seek(seconds); return; }
+      this.currentTime = Math.max(0, Math.min(seconds, this.duration || seconds));
+      this.playingTracks.forEach(track => { audioByTrackId.get(track.id).currentTime = this.currentTime; });
+    },
+    seekBy(seconds) { this.seekTo(this.currentTime + seconds) },
+    /* The buttons left and right of play: skip songs when playing a list, else 10 seconds back / forward. */
+    stepBack() { this.followsPlayer ? this.player.prev() : this.seekBy(-PLAYER.seekStepSeconds) },
+    stepForward() { this.followsPlayer ? this.player.next() : this.seekBy(PLAYER.seekStepSeconds) },
+
+    /* ---------- Stemmefiler (several voices at once) ---------- */
     async play() {
       this.connectAudioGraph();
       if (audioContext && audioContext.state === 'suspended') await audioContext.resume();
@@ -421,12 +504,6 @@ function songPage() {
       audioByTrackId.forEach(audio => audio.pause());
       this.isPlaying = false;
     },
-    togglePlay() { this.isPlaying ? this.pause() : this.play() },
-    seekTo(seconds) {
-      this.currentTime = Math.max(0, Math.min(seconds, this.duration || seconds));
-      this.playingTracks.forEach(track => { audioByTrackId.get(track.id).currentTime = this.currentTime; });
-    },
-    seekBy(seconds) { this.seekTo(this.currentTime + seconds) },
     /* Keeps the voice button's text as big as the button allows: starts at the normal size and shrinks until it fits.
        The extra arguments are only there so this re-runs when the shown voice changes. */
     fitVoiceLabel(label, groupIds, selectedTrack) {
@@ -439,21 +516,25 @@ function songPage() {
       });
     },
     toggleVoiceMenu() { this.showVoiceMenu = !this.showVoiceMenu; },
-    /* Switch to another sound file; keeps the position and keeps playing if it was playing. */
+    /* The member picks a voice: the player remembers it for the next songs, and switches to it where it is when it
+       plays this song. From Stemmefiler mode while it plays: this voice alone goes on from the same place. */
     selectTrack(track) {
-      if (track === this.selectedTrack && !this.groupIds) return;   // in Stemmefiler mode, picking the same voice still switches back to it alone
-      const wasPlaying = this.isPlaying;
-      this.pause();
+      const groupWasPlaying = this.groupIds && this.isPlaying, from = this.currentTime;
+      if (this.groupIds) { this.pause(); this.groupIds = null; this.applyAudible(); }
       this.selectedTrack = track;
-      this.groupIds = null;
-      this.applyAudible();
       if (this.leadAudio && this.leadAudio.duration) this.duration = this.leadAudio.duration;
-      if (wasPlaying) this.play();
+      this.player.chooseVoice(track);
+      if (groupWasPlaying) {
+        this.player.setRate(this.speed);
+        this.player.playSong(this.songId, track);
+        this.player.seek(from);
+      }
     },
     /* Stemmefiler tab: every file plays in sync, and the ticked ones are heard (all of them when none is ticked).
        Ticking and unticking while it plays turns a voice up or down at once, so nothing restarts. */
     playChosen() {
       if (this.groupIds && this.isPlaying) { this.pause(); return; }
+      if (this.player.mode) this.player.stop();   // one player at a time
       this.pause();
       this.groupIds = this.tracks.map(track => track.id);
       if (this.leadAudio && this.leadAudio.duration) this.duration = this.leadAudio.duration;
@@ -554,7 +635,7 @@ function adminSongsPage() {
         id: song.id, name: song.name, genreIds: this.app.songGenreIds(song.id), isSecret: song.is_secret,
         lyrics: song.lyrics || '', choreographyUrl: song.choreography_url || '', sheetFile: song.sheet_file || '',
         pitchNotes: song.pitch_notes || '', pitchGap: String((song.pitch_gap_ms || 800) / 1000), showErrors: false,
-        files: this.app.songFiles(song.id).map(file => ({ rowKey: ++this.rowKey, id: file.id, name: file.name, file: file.file })),
+        files: this.app.songFiles(song.id).map(file => ({ rowKey: ++this.rowKey, id: file.id, name: file.name, kind: file.kind || 'voice', file: file.file })),
       };
     },
     /* "Legg til sang": opens the editor empty. Nothing is saved until "Legg til sang" in the editor is pressed. */
@@ -585,12 +666,17 @@ function adminSongsPage() {
       try {
         const result = await this.$store.app.upload('songaudio', file);
         row.file = result.fileName;
-        if (!row.name.trim()) row.name = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+        // A new row gets its voice from the file name when it has one ("Bromance_2tenor_MIDI.mp3" -> 2.Tenor, MIDI).
+        if (!row.name.trim()) {
+          const guess = guessVoiceFromFileName(file.name);
+          row.name = guess.name || file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+          row.kind = guess.kind;
+        }
       } catch (error) {
         this.$store.ui.fail(error);
       }
     },
-    addSoundRow(form) { form.files.push({ rowKey: ++this.rowKey, id: null, name: '', file: '' }) },
+    addSoundRow(form) { form.files.push({ rowKey: ++this.rowKey, id: null, name: '', kind: 'voice', file: '' }) },
     moveSoundRow(index, step, form) {
       const target = index + step;
       if (target < 0 || target >= form.files.length) return;
@@ -627,7 +713,7 @@ function adminSongsPage() {
       }, {
         song_genres: form.genreIds.map(genreId => ({ genre_id: genreId })),
         song_voice_files: form.files.map((row, index) => ({
-          name: row.name.trim() || row.file.trim().replace(/\.[^.]+$/, ''), file: row.file.trim(), sort_order: index + 1,
+          name: row.name.trim() || row.file.trim().replace(/\.[^.]+$/, ''), kind: row.kind || 'voice', file: row.file.trim(), sort_order: index + 1,
         })),
       });
     },
