@@ -43,7 +43,7 @@ CREATE TABLE members (
   password_hash     varchar(255) NULL,
   first_name        varchar(100) NOT NULL,
   last_name         varchar(100) NOT NULL,
-  voice_group       enum('T1','T2','B1','B2') NOT NULL,
+  voice_group       enum('T1','T2','B1','B2','DIR') NOT NULL,   -- DIR = Dirigent instead of a voice
   status            enum('active','former') NOT NULL DEFAULT 'active',
   `rank`            enum('aspirant','knekt','ridder','ridder_1st_class','kommandorridder','storridder') NOT NULL DEFAULT 'aspirant',
   -- Access: JSON list. [] = normal member, "admin" = Admin (everything), "noteadmin" = Note Admin. Both may be set.

@@ -119,7 +119,7 @@
     <fieldset class="field">
       <legend>Stemmegruppe</legend>
       <div class="segmented" role="group" aria-label="Stemmegruppe">
-        <template x-for="voice in LABELS.voiceGroups" :key="voice">
+        <template x-for="voice in LABELS.memberGroups" :key="voice">
           <button type="button" :aria-pressed="FORM.voice_group === voice" @click="FORM.voice_group = voice" x-text="LABELS.voices[voice]"></button>
         </template>
       </div>

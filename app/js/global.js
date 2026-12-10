@@ -48,8 +48,9 @@ const DB_TABLES = [
 ];
 
 const LABELS = {
-  voices: { T1: '1. tenor', T2: '2. tenor', T3: '3. tenor', B1: '1. bass', B2: '2. bass' },
-  voiceGroups: ['T1', 'T2', 'B1', 'B2'],
+  voices: { T1: '1. tenor', T2: '2. tenor', T3: '3. tenor', B1: '1. bass', B2: '2. bass', DIR: 'Dirigent' },
+  voiceGroups: ['T1', 'T2', 'B1', 'B2'],   // the singing voices (song knowledge per voice)
+  memberGroups: ['T1', 'T2', 'B1', 'B2', 'DIR'],   // what a member can be: a voice, or Dirigent (members.voice_group)
   ranks: {
     aspirant: 'Aspirant', knekt: 'Knekt', ridder: 'Ridder', ridder_1st_class: 'Ridder av 1. klasse',
     kommandorridder: 'Kommandørridder', storridder: 'Storridder',

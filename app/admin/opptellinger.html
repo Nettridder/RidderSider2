@@ -42,8 +42,8 @@
       </div>
 
       <div class="attendance-groups">
-        <template x-for="voice in LABELS.voiceGroups" :key="voice">
-          <fieldset class="attendance-group">
+        <template x-for="voice in LABELS.memberGroups" :key="voice">
+          <fieldset class="attendance-group" x-show="voice !== 'DIR' || membersIn(voice).length">
             <legend class="label" x-text="LABELS.voices[voice] + ' (' + membersIn(voice).filter(member => presentIds.includes(member.id)).length + '/' + membersIn(voice).length + ')'"></legend>
             <div class="attendance-group__members">
               <template x-for="member in membersIn(voice)" :key="member.id">

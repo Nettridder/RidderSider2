@@ -124,7 +124,7 @@ function membersSection() {
         const response = await fetch(API_URL + 'public.php');
         if (!response.ok) throw new Error(response.status);
         const data = await response.json();
-        const group = member => member.id === data.conductor_id ? 'conductor' : member.voice_group;
+        const group = member => member.id === data.conductor_id || member.voice_group === 'DIR' ? 'conductor' : member.voice_group;
         this.sections = VOICE_SECTIONS
           .map(section => ({ ...section, members: data.members.filter(member => group(member) === section.key) }))
           .filter(section => section.members.length);
