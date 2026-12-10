@@ -209,6 +209,14 @@ window.addEventListener('error', event => {
   if (event.message && /ResizeObserver/.test(event.message)) return;   // harmless browser notice
   reportCrash(event.error || event.message);
 });
+/* A profile picture that is not found (missing or broken file) shows the unknown knight instead of nothing.
+   Image errors do not bubble, so listen in the capture phase. Covers every app.memberImage() on every page. */
+const UNKNOWN_MEMBER_IMAGE_URL = APP_ROOT + '../images/UkjendRidder.jpg';
+window.addEventListener('error', event => {
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement) || !image.src.includes(encodeURIComponent('images/profile/'))) return;
+  image.src = UNKNOWN_MEMBER_IMAGE_URL;
+}, true);
 
 /* If Alpine itself never arrived (blocked or the CDN is down) the page is just raw templates.
    Replace it with a plain message that needs nothing else. */
