@@ -61,7 +61,7 @@
             <div class="member">
               <div class="pic"><img :class="RANK_BORDERS[member.rank]" :src="mediaUrl('images/profile/' + member.image_file)" :alt="name(member)" loading="lazy" @error="$el.src = '/images/UkjendRidder.jpg'"></div>
               <h4 x-text="name(member)"></h4>
-              <span x-text="RANK_LABELS[member.rank]"></span>
+              <span x-text="rankAndPositions(member)"></span>
               <p x-text="member.description"></p>
             </div>
           </template>
@@ -92,10 +92,11 @@
 </main>
 
 <script>
-/* ---------- Medlemmer: active members shown publicly, grouped by voice; the current dirigent first.
+/* ---------- Medlemmer: active members shown publicly, grouped by voice group (members.voice_group; Dirigent first).
+   Members of the latest board show their position after the rank ("Ridder / Finansridder").
    A button at the bottom shows the former members under them. ---------- */
 const VOICE_SECTIONS = [
-  { key: 'conductor', title: 'Dirigent' },
+  { key: 'DIR', title: 'Dirigent' },
   { key: 'T1', title: '1.Tenor' },
   { key: 'T2', title: '2.Tenor' },
   { key: 'B1', title: '1.Bass' },
@@ -105,7 +106,11 @@ const RANK_LABELS = {
   aspirant: 'Aspirant', knekt: 'Knekt', ridder: 'Ridder', ridder_1st_class: 'Ridder av 1. klasse',
   kommandorridder: 'Kommandørridder', storridder: 'Storridder',
 };
-const RANK_BORDERS = { storridder: 'storridder-border', kommandorridder: 'kommandorridder-border', ridder_1st_class: 'rafk-border' };
+const BOARD_POSITION_LABELS = {
+  rittmester: 'Rittmester', paragrafrytter: 'Paragrafrytter', finansridder: 'Finansridder',
+  noteridder: 'Noteridder', lagersjef: 'Lagersjef', dirigent: 'Dirigent',
+};
+const RANK_BORDERS ={ storridder: 'storridder-border', kommandorridder: 'kommandorridder-border', ridder_1st_class: 'rafk-border' };
 
 function membersSection() {
   return {
@@ -113,7 +118,13 @@ function membersSection() {
     formerMembers: [],
     showFormer: false,
     failed: false,
+    boardPositions: {},
     name: member => member.first_name + ' ' + member.last_name,
+    /* "Knekt / Dirigent" for a board member, just "Knekt" for the others */
+    rankAndPositions(member) {
+      const positions = (this.boardPositions[member.id] || []).map(position => BOARD_POSITION_LABELS[position]);
+      return [RANK_LABELS[member.rank], ...positions].filter(Boolean).join(' / ');
+    },
     /* "Ridder · 2015–2021" (years left out when unknown) */
     formerDetails(member) {
       const years = [member.joined_year, member.left_year].filter(Boolean).join('–');
@@ -124,9 +135,9 @@ function membersSection() {
         const response = await fetch(API_URL + 'public.php');
         if (!response.ok) throw new Error(response.status);
         const data = await response.json();
-        const group = member => member.id === data.conductor_id || member.voice_group === 'DIR' ? 'conductor' : member.voice_group;
+        this.boardPositions = data.board_positions || {};
         this.sections = VOICE_SECTIONS
-          .map(section => ({ ...section, members: data.members.filter(member => group(member) === section.key) }))
+          .map(section => ({ ...section, members: data.members.filter(member => member.voice_group === section.key) }))
           .filter(section => section.members.length);
         this.formerMembers = data.former_members || [];
         this.$nextTick(() => watchFadeIns(this.$el));

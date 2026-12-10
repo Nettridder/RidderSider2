@@ -5,7 +5,7 @@
    {
      members:     active members with show_public = 1 (name, voice group, rank, image path),
      former_members: former members with show_public = 1 (same columns + the years they sang), newest first,
-     conductor_id: member id of the current board's dirigent (or null),
+     board_positions: the latest board, member id -> its positions in board order ({"12": ["rittmester"]}),
      login_backgrounds: image paths for the login page
    }
    (The carousel in the Book oss section has its own endpoint, api/carousel.php, which needs no database.) */
@@ -27,13 +27,21 @@ $formerMembers = query(
    ORDER BY left_year IS NULL, left_year DESC, first_name, last_name'
 )->fetchAll();
 
-$conductorId = query('SELECT dirigent_id FROM boards ORDER BY year DESC, term DESC LIMIT 1')->fetchColumn();
+// The latest board (newest year; autumn after spring). One member can hold more than one position.
+$boardPositions = [];
+$board = query(
+  'SELECT rittmester_id, paragrafrytter_id, finansridder_id, noteridder_id, lagersjef_id, dirigent_id
+   FROM boards ORDER BY year DESC, term = \'autumn\' DESC LIMIT 1'
+)->fetch();
+foreach ($board ?: [] as $column => $memberId) {
+  if ($memberId) $boardPositions[$memberId][] = substr($column, 0, -strlen('_id'));
+}
 
 $backgrounds = query('SELECT file FROM login_backgrounds WHERE is_active = 1')->fetchAll(PDO::FETCH_COLUMN);
 
 json_out([
   'members' => $members,
   'former_members' => $formerMembers,
-  'conductor_id' => $conductorId ?: null,
+  'board_positions' => (object) $boardPositions,
   'login_backgrounds' => $backgrounds,
 ]);
