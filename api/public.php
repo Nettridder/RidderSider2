@@ -6,6 +6,7 @@
      members:     active members with show_public = 1 (name, voice group, rank, image path),
      former_members: former members with show_public = 1 (same columns + the years they sang), newest first,
      board_positions: the latest board, member id -> its positions in board order ({"12": ["rittmester"]}),
+     rittmester_phone: phone of the Rittmester on the latest board that has one (or null),
      login_backgrounds: image paths for the login page
    }
    (The carousel in the Book oss section has its own endpoint, api/carousel.php, which needs no database.) */
@@ -37,11 +38,19 @@ foreach ($board ?: [] as $column => $memberId) {
   if ($memberId) $boardPositions[$memberId][] = substr($column, 0, -strlen('_id'));
 }
 
+// The only phone number sent here, on purpose: the Rittmester is the choir's public contact (front page).
+// The latest board that has a Rittmester, by year and term only (a board set up for a later year wins now).
+$rittmesterPhone = query(
+  'SELECT members.phone FROM boards JOIN members ON members.id = boards.rittmester_id
+   ORDER BY boards.year DESC, boards.term = \'autumn\' DESC LIMIT 1'
+)->fetchColumn();
+
 $backgrounds = query('SELECT file FROM login_backgrounds WHERE is_active = 1')->fetchAll(PDO::FETCH_COLUMN);
 
 json_out([
   'members' => $members,
   'former_members' => $formerMembers,
   'board_positions' => (object) $boardPositions,
+  'rittmester_phone' => trim((string) $rittmesterPhone) ?: null,
   'login_backgrounds' => $backgrounds,
 ]);

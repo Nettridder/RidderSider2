@@ -23,7 +23,7 @@ const SITE = {
   contact: {
     address: 'Studentkulturhuset i Bergen AS, Postboks 1822 Håkonsgaten, Bergen 5866',
     email: 'rittmester@armeriddere.no',
-    phone: '482 86 565',
+    phone: '12345678',               // shown until the latest Rittmester's number arrives, and when they have none (see latestRittmesterPhone)
   },
   social: [                          // Remove a line to hide that icon. Icons are in ICONS below.
     { key: 'youtube', label: 'YouTube', url: 'https://www.youtube.com/@ArmeRiddere' },
@@ -186,3 +186,23 @@ function watchFadeIns(root = document) {
 /* Before Alpine reads the page: add header and footer. After Alpine has drawn it: start the fade-ins. */
 document.addEventListener('alpine:init', buildLayout);
 document.addEventListener('alpine:initialized', () => watchFadeIns());
+
+/* The phone number of the Rittmester on the latest board (the latest year and term, even one in the future),
+   or null when there is no such Rittmester, they have no number, or the server cannot be reached. */
+async function latestRittmesterPhone() {
+  try {
+    const response = await fetch(API_URL + 'public.php');
+    if (!response.ok) return null;
+    return (await response.json()).rittmester_phone || null;
+  } catch (error) {
+    return null;
+  }
+}
+
+/* SITE.contact.phone (front page) follows the latest Rittmester. Reactive, so x-text="SITE.contact.phone" updates. */
+document.addEventListener('alpine:init', () => {
+  const fallbackPhone = SITE.contact.phone;
+  SITE.contact = Alpine.reactive(SITE.contact);
+  if (!document.querySelector('[x-text*="SITE.contact.phone"], [\\:href*="SITE.contact.phone"]')) return;
+  latestRittmesterPhone().then(phone => { SITE.contact.phone = phone || fallbackPhone; });
+});
