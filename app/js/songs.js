@@ -607,6 +607,8 @@ const emptySongForm = () => ({
   sheetFile: '', pitchNotes: '', pitchGap: '0.8', files: [], showErrors: false,
 });
 
+let previewAudio = null;   // the sound file playing in the song editor, if any (kept out of Alpine's reactivity)
+
 function adminSongsPage() {
   return withAdminTools({
     ...pitchPlayer(),
@@ -616,6 +618,10 @@ function adminSongsPage() {
     renamingGenreId: null,
     renamingGenreName: '',
     renameError: '',
+    previewRowKey: null,
+    // Closing the editor any way (Lukk, Escape, backdrop, save, delete) stops the sound preview.
+    init() { this.$watch('drawerOpen', open => { if (!open) this.stopSoundPreview(); }) },
+    destroy() { this.stopSoundPreview() },
     get sortedGenres() { return [...this.db.genres].sort((a, b) => a.sort_order - b.sort_order) },
     get filteredSongs() {
       return [...this.db.songs].sort((a, b) => a.name.localeCompare(b.name, 'nb'))
@@ -663,6 +669,7 @@ function adminSongsPage() {
     async pickSound(row, event) {
       const file = this.pickFileName(event);
       if (!file) return;
+      this.stopSoundPreview(row);
       try {
         const result = await this.$store.app.upload('songaudio', file);
         row.file = result.fileName;
@@ -676,6 +683,29 @@ function adminSongsPage() {
         this.$store.ui.fail(error);
       }
     },
+    /* Listen to a sound file before saving: plays once from the start; a second click stops it. */
+    toggleSoundPreview(row) {
+      if (this.previewRowKey === row.rowKey) { this.stopSoundPreview(); return; }
+      this.stopSoundPreview();
+      const fileName = row.file.trim(), audio = new Audio(songFileUrl('audio', fileName));
+      const failed = () => {
+        if (previewAudio !== audio) return;
+        this.stopSoundPreview();
+        this.$store.ui.notify(`Fant ikke lydfilen «${fileName}».`);
+      };
+      audio.addEventListener('ended', () => { if (previewAudio === audio) this.stopSoundPreview(); });
+      audio.addEventListener('error', failed);
+      previewAudio = audio;
+      this.previewRowKey = row.rowKey;
+      audio.play().catch(error => { if (error.name !== 'AbortError') failed(); });
+    },
+    stopSoundPreview(row) {
+      if (row && this.previewRowKey !== row.rowKey) return;
+      if (previewAudio) { previewAudio.pause(); previewAudio.removeAttribute('src'); previewAudio.load(); }
+      previewAudio = null;
+      this.previewRowKey = null;
+    },
+    removeSoundRow(index, form) { this.stopSoundPreview(form.files[index]); form.files.splice(index, 1); },
     addSoundRow(form) { form.files.push({ rowKey: ++this.rowKey, id: null, name: '', kind: 'voice', file: '' }) },
     moveSoundRow(index, step, form) {
       const target = index + step;

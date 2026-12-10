@@ -199,7 +199,7 @@
               <button type="button" class="icon-button" @click="moveSoundRow(index, -1, FORM)" :disabled="index === 0" :aria-label="'Flytt ' + (fileRow.name || 'lydfilen') + ' opp'"><svg aria-hidden="true"><use href="#icon-up"/></svg></button>
               <button type="button" class="icon-button" @click="moveSoundRow(index, 1, FORM)" :disabled="index === FORM.files.length - 1" :aria-label="'Flytt ' + (fileRow.name || 'lydfilen') + ' ned'"><svg aria-hidden="true"><use href="#icon-down"/></svg></button>
             </div>
-            <button type="button" class="icon-button song-file-row__remove" @click="FORM.files.splice(index, 1)" :aria-label="'Fjern ' + (fileRow.name || 'lydfilen')"><svg aria-hidden="true"><use href="#icon-close"/></svg></button>
+            <button type="button" class="icon-button song-file-row__remove" @click="removeSoundRow(index, FORM)" :aria-label="'Fjern ' + (fileRow.name || 'lydfilen')"><svg aria-hidden="true"><use href="#icon-close"/></svg></button>
             <div class="field song-file-row__file"><span>Fil</span>
               <div class="file-picker">
                 <label class="file-picker__button">
@@ -207,6 +207,11 @@
                   <span x-text="fileRow.file ? 'Bytt fil' : 'Velg fil'"></span>
                 </label>
                 <input class="input" type="text" x-model="fileRow.file" placeholder="Filnavn, for eksempel Bromance_Mix.mp3" aria-label="Filnavn" :aria-invalid="FORM.showErrors && !fileRow.file.trim() ? 'true' : null">
+                <!-- Listen before saving: plays once from the start; click again to stop. -->
+                <button type="button" class="icon-button song-file-row__preview" @click="toggleSoundPreview(fileRow)" :disabled="!fileRow.file.trim()" :aria-pressed="previewRowKey === fileRow.rowKey" :aria-label="(previewRowKey === fileRow.rowKey ? 'Stopp ' : 'Spill av ') + (fileRow.name || 'lydfilen')">
+                  <svg aria-hidden="true" x-show="previewRowKey !== fileRow.rowKey"><use href="#icon-play"/></svg>
+                  <svg aria-hidden="true" x-show="previewRowKey === fileRow.rowKey"><use href="#icon-pause"/></svg>
+                </button>
               </div>
             </div>
           </div>
