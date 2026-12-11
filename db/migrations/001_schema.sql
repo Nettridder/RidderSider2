@@ -61,6 +61,8 @@ CREATE TABLE members (
   show_songs        tinyint(1)   NOT NULL DEFAULT 0,
   show_achievements tinyint(1)   NOT NULL DEFAULT 0,
   image_file        varchar(255) NOT NULL DEFAULT 'ukjend_ridder.png',
+  -- Short text under the member on the public Medlemmer page. Set in Admin > Medlemmer.
+  description       text         NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_members_email (email),
   KEY ix_members_created_by (created_by),

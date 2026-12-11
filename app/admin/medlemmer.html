@@ -165,6 +165,9 @@
       <span class="field-error" x-show="memberErrors(FORM).roles" x-text="memberErrors(FORM).roles"></span>
       <span class="hint">Admin gir tilgang til Admin og Note Admin. Note Admin gir tilgang til Note Admin.</span>
     </fieldset>
+    <label class="field form-grid__full" for="ID-description">Beskrivelse
+      <textarea id="ID-description" class="input" maxlength="1000" placeholder="Vises under medlemmet på den offentlige Medlemmer-siden." x-model="FORM.description"></textarea>
+    </label>
     <div class="field">
       <span>Profilbilde</span>
       <div class="file-picker">

@@ -140,7 +140,7 @@ function settingsPage() {
 
 /* ==================== Admin: Medlemmer (admin/medlemmer) ==================== */
 
-const MEMBER_FIELDS = ['first_name', 'last_name', 'email', 'phone', 'voice_group', 'rank', 'status', 'joined_term', 'joined_year', 'left_term', 'left_year', 'roles'];
+const MEMBER_FIELDS = ['first_name', 'last_name', 'email', 'phone', 'voice_group', 'rank', 'status', 'joined_term', 'joined_year', 'left_term', 'left_year', 'roles', 'description'];
 
 
 function adminMembersPage() {
@@ -165,7 +165,7 @@ function adminMembersPage() {
     emptyMember() {
       return {
         id: null, first_name: '', last_name: '', email: '', phone: '', voice_group: 'T1', rank: 'aspirant', status: 'active',
-        joined_term: 'autumn', joined_year: this.app.today.getFullYear(), left_term: '', left_year: '', roles: [],
+        joined_term: 'autumn', joined_year: this.app.today.getFullYear(), left_term: '', left_year: '', roles: [], description: '',
         image_file: '', new_image_name: '', new_image: null, submitted: false,
       };
     },
@@ -202,6 +202,7 @@ function adminMembersPage() {
       fields.last_name = form.last_name.trim();
       fields.email = form.email.trim().toLowerCase();
       fields.phone = form.phone.trim() || null;
+      fields.description = form.description.trim() || null;
       fields.joined_year = Number(form.joined_year);
       fields.left_term = form.status === 'former' ? form.left_term : null;
       fields.left_year = form.status === 'former' ? Number(form.left_year) : null;
@@ -223,7 +224,7 @@ function adminMembersPage() {
       this.notify(`${this.app.memberName(member)} er lagt til. Invitasjonen er sendt til ${member.email}.`);
     },
     editMember(member, event) {
-      this.editedMember = { ...member, roles: [...member.roles], phone: member.phone || '', left_term: member.left_term || '', left_year: member.left_year || '', new_image_name: '', new_image: null, submitted: false };
+      this.editedMember = { ...member, roles: [...member.roles], phone: member.phone || '', left_term: member.left_term || '', left_year: member.left_year || '', description: member.description || '', new_image_name: '', new_image: null, submitted: false };
       this.openDrawer('Rediger medlem', this.app.memberName(member), event);
     },
     async saveMember() {

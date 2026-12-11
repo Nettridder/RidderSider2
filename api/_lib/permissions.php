@@ -41,7 +41,7 @@ const WRITE_RULES = [
       'admin' => ['ops' => ALL_OPS, 'columns' => [
         'first_name', 'last_name', 'email', 'phone', 'voice_group', 'rank', 'status', 'roles',
         'joined_year', 'joined_term', 'left_year', 'left_term', 'email_level',
-        'show_public', 'show_streak', 'show_songs', 'show_achievements',
+        'show_public', 'show_streak', 'show_songs', 'show_achievements', 'description',
       ]],
       // A member's own settings (Profil -> Innstillinger).
       'self' => ['ops' => ['update'], 'columns' => [
