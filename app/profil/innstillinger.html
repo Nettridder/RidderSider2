@@ -55,10 +55,11 @@
 
         <p class="hint" x-show="pushVerifying" x-cloak role="status">Sender et testvarsel … Det kommer om noen sekunder.</p>
         <div x-show="pushAsking" x-cloak role="alert">
-          <p class="hint"><strong>Så du et varsel fra Arme Riddere på skjermen?</strong></p>
+          <p class="hint"><strong>Vi har sendt et testvarsel. Så du et varsel fra Arme Riddere på skjermen?</strong> Det kan ta noen sekunder.</p>
           <div class="button-row">
             <button class="button" type="button" @click="confirmPush(true)">Ja, jeg så det</button>
             <button class="button button--secondary" type="button" @click="confirmPush(false)">Nei</button>
+            <button class="button button--secondary" type="button" @click="resendPush()">Send på nytt</button>
           </div>
         </div>
         <div x-show="pushOn && !pushVerified && !pushVerifying && !pushAsking" x-cloak>

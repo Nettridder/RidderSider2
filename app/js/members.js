@@ -102,6 +102,19 @@ function achievementsPage() {
 
 /* ==================== Innstillinger (profil/innstillinger) ==================== */
 
+/* sw.js announces every push it receives on the 'push' BroadcastChannel. Kept outside the Alpine component on purpose:
+   Alpine wraps component data in proxies, and a BroadcastChannel does not work through a proxy. */
+let pushChannel = null;
+function listenForPush(onArrived) {
+  stopListeningForPush();
+  pushChannel = new BroadcastChannel('push');
+  pushChannel.onmessage = event => { if (event.data && event.data.type === 'push-received') onArrived(); };
+}
+function stopListeningForPush() {
+  if (pushChannel) pushChannel.close();
+  pushChannel = null;
+}
+
 function settingsPage() {
   return {
     emailLevel: 'all',
@@ -130,7 +143,7 @@ function settingsPage() {
       this.emailLevel = this.app.me.email_level;
       this.loadPushState();
       // Coming back from the browser's or the phone's settings: look again, so the switch never shows a stale answer.
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !this.pushVerifying) this.loadPushState(); });
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !this.pushVerifying && !this.pushAsking) this.loadPushState(); });
     },
 
     /* ---------- Varsler on this device (see PUSH in global.js) ----------
@@ -180,39 +193,48 @@ function settingsPage() {
       } catch (error) { this.$store.ui.fail(error); } finally { this.pushBusy = false; }
       if (wanted && this.pushOn) await this.verifyPush();
     },
-    /* Sends a test message and waits (10 seconds) for the service worker to say it arrived. */
+    /* The same check on every device: send a test message, then ASK the member whether they saw it on the screen.
+       Only "Ja" keeps notifications on; "Nei" turns them off and shows the steps for this device.
+       The service worker also reports when the message reached the browser (pushArrived), but that is only used to pick
+       the right steps: some devices (iPhone) do not always pass that report on, so it must not decide the answer. */
     async verifyPush() {
       if (this.pushVerifying) return;
       this.pushVerifying = true;
       this.pushAsking = false;
       this.pushProblem = '';
-      // sw.js announces every push it receives on the 'push' BroadcastChannel.
-      const channel = new BroadcastChannel('push');
-      let timer;
-      const arrived = new Promise(resolve => {
-        channel.onmessage = event => { if (event.data && event.data.type === 'push-received') resolve(true); };
-        timer = setTimeout(() => resolve(false), 12000);
-      });
+      this.pushArrived = false;
+      listenForPush(() => { this.pushArrived = true; });
       try {
         const result = await api.post('push-subscribe.php', { action: 'test' });
-        if (!result.sent || !(await arrived)) throw new Error('not delivered');
-        this.pushAsking = true;   // delivered to the browser: now the member says whether they saw it on screen
+        if (!result.sent) throw new Error('not delivered');
+        this.pushAsking = true;
       } catch (error) {
+        stopListeningForPush();
         await this.failPush('not-delivered', 'Testvarselet nådde ikke nettleseren.');
       } finally {
-        clearTimeout(timer);
-        channel.close();
         this.pushVerifying = false;
       }
     },
+    pushArrived: false,
+    /* "Send på nytt" while the question is showing. */
+    async resendPush() {
+      this.pushArrived = false;
+      try {
+        const result = await api.post('push-subscribe.php', { action: 'test' });
+        this.$store.ui.notify(result.sent ? 'Nytt testvarsel sendt.' : 'Varselet kom ikke fram.');
+      } catch (error) { this.$store.ui.notify(error.message, 'Testvarselet ble ikke sendt.'); }
+    },
     async confirmPush(seen) {
       this.pushAsking = false;
+      stopListeningForPush();
       if (seen) {
         localStorage.setItem('push_verified', '1');
         this.pushVerified = true;
         this.$store.ui.notify('Varsler fungerer på denne enheten.');
-      } else {
+      } else if (this.pushArrived) {
         await this.failPush('not-seen', 'Varselet ble ikke vist av enheten.');
+      } else {
+        await this.failPush('not-delivered', 'Varselet kom ikke fram.');
       }
     },
     /* Turns notifications off again, so the switch never claims something that does not work.
