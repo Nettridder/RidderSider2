@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<script>/* theme before anything is drawn, so light mode doesn't flash dark (see THEME in js/global.js) */ var savedTheme = null; try { savedTheme = localStorage.getItem('theme'); } catch (error) {} if (savedTheme === 'light' || (savedTheme !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches)) document.documentElement.dataset.theme = 'light';</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admin: Arrangement – Mannskoret Arme Riddere</title>
+<link rel="stylesheet" href="../css/global.css">
+<link rel="stylesheet" href="../css/members.css">
+<script defer src="../js/global.js"></script>
+<script defer src="../js/notifications.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
+</head>
+<body data-page="admin/arrangement">
+
+<main>
+  <div class="content content--wide" x-data="adminEventsPage()">
+    <div class="page-header">
+      <div>
+        <h1 class="page-header__title" tabindex="-1">Arrangement</h1>
+        <p class="page-header__intro">Konserter, fester og andre arrangement. Med «Send påminnelse» på får medlemmene et varsel klokka 18 dagen før.</p>
+      </div>
+    </div>
+
+    <form class="admin-form" @submit.prevent="addEvent()" novalidate aria-labelledby="add-event-title">
+      <h2 id="add-event-title" class="section-title">Nytt arrangement</h2>
+      <div data-form-template="template-event:newEvent:new"></div>
+      <div class="admin-form__actions">
+        <button class="button" type="submit">Legg til arrangement</button>
+      </div>
+    </form>
+
+    <div class="admin-list-header">
+      <div>
+        <h2 class="section-title">Kommende</h2>
+        <p class="hint" x-text="upcoming.length + ' arrangement'"></p>
+      </div>
+      <input class="search-field" type="search" placeholder="Søk" aria-label="Søk i arrangement" x-model="search">
+    </div>
+    <ul class="admin-list">
+      <template x-for="event in upcoming" :key="event.id">
+        <li class="admin-list__row">
+          <span class="admin-list__name">
+            <span x-text="event.title"></span>
+            <span class="badge badge--muted" x-show="event.remind_day_before">Påminnelse</span>
+            <small x-text="formatDateTime(event.starts_at) + (event.location ? ' · ' + event.location : '')"></small>
+          </span>
+          <span class="admin-list__actions" x-show="confirmingDeleteId !== event.id">
+            <button class="button button--secondary button--small" type="button" @click="editEvent(event, $event)">Rediger</button>
+            <button class="button button--danger button--small" type="button" @click="confirmingDeleteId = event.id">Slett</button>
+          </span>
+          <span class="admin-list__confirm" x-show="confirmingDeleteId === event.id">
+            <span>Slette arrangementet?</span>
+            <button class="button button--danger-filled button--small" type="button" @click="deleteEvent(event)">Ja, slett</button>
+            <button class="button button--secondary button--small" type="button" @click="confirmingDeleteId = null">Avbryt</button>
+          </span>
+        </li>
+      </template>
+    </ul>
+    <p class="empty-state" x-show="!upcoming.length">Ingen kommende arrangement.</p>
+
+    <div x-show="past.length">
+      <h2 class="section-title">Tidligere</h2>
+      <ul class="admin-list">
+        <template x-for="event in past" :key="event.id">
+          <li class="admin-list__row">
+            <span class="admin-list__name">
+              <span x-text="event.title"></span>
+              <small x-text="formatDateTime(event.starts_at) + (event.location ? ' · ' + event.location : '')"></small>
+            </span>
+            <span class="admin-list__actions" x-show="confirmingDeleteId !== event.id">
+              <button class="button button--secondary button--small" type="button" @click="editEvent(event, $event)">Rediger</button>
+              <button class="button button--danger button--small" type="button" @click="confirmingDeleteId = event.id">Slett</button>
+            </span>
+            <span class="admin-list__confirm" x-show="confirmingDeleteId === event.id">
+              <span>Slette arrangementet?</span>
+              <button class="button button--danger-filled button--small" type="button" @click="deleteEvent(event)">Ja, slett</button>
+              <button class="button button--secondary button--small" type="button" @click="confirmingDeleteId = null">Avbryt</button>
+            </span>
+          </li>
+        </template>
+      </ul>
+    </div>
+
+    <div data-edit-drawer>
+      <form @submit.prevent="saveEvent()" novalidate>
+        <div class="drawer__body"><div data-form-template="template-event:editedEvent:edit"></div></div>
+        <div class="drawer__footer">
+          <button class="button" type="submit">Lagre endringer</button>
+          <button class="button button--secondary" type="button" @click="closeDrawer()">Avbryt</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</main>
+
+<template id="template-event">
+  <div class="form-grid">
+    <label class="field form-grid__full" for="ID-title">Tittel
+      <input id="ID-title" class="input" type="text" maxlength="128" x-model="FORM.title" placeholder="F.eks. Vårkonsert" :aria-invalid="FORM.submitted && !!eventErrors(FORM).title">
+      <span class="field-error" x-show="FORM.submitted && eventErrors(FORM).title" x-text="eventErrors(FORM).title"></span>
+    </label>
+    <label class="field" for="ID-starts">Dato og klokkeslett
+      <input id="ID-starts" class="input" type="datetime-local" x-model="FORM.starts_at" :aria-invalid="FORM.submitted && !!eventErrors(FORM).starts_at">
+      <span class="field-error" x-show="FORM.submitted && eventErrors(FORM).starts_at" x-text="eventErrors(FORM).starts_at"></span>
+    </label>
+    <label class="field" for="ID-location">Sted
+      <input id="ID-location" class="input" type="text" maxlength="128" x-model="FORM.location">
+    </label>
+    <label class="field form-grid__full" for="ID-description">Beskrivelse
+      <textarea id="ID-description" class="input" rows="3" x-model="FORM.description"></textarea>
+    </label>
+    <label class="field form-grid__full" for="ID-remind">
+      <span><input id="ID-remind" type="checkbox" x-model="FORM.remind_day_before"> Send påminnelse klokka 18 dagen før</span>
+    </label>
+  </div>
+</template>
+
+</body>
+</html>

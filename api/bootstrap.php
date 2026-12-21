@@ -47,6 +47,9 @@ $tables = [
   'resolutions' => 'SELECT * FROM resolutions',
   'login_backgrounds' => 'SELECT * FROM login_backgrounds',
   'settings' => 'SELECT * FROM settings',
+  'events' => 'SELECT * FROM events',
+  // Sent and scheduled messages are for Admin only.
+  'notifications' => has_role($me, 'admin') ? 'SELECT * FROM notifications' : 'SELECT * FROM notifications WHERE 1 = 0',
 ];
 
 /* One table failing must not take the rest down: it is sent as an empty list and named in `_failed`,

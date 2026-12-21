@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<script>/* theme before anything is drawn, so light mode doesn't flash dark (see THEME in js/global.js) */ var savedTheme = null; try { savedTheme = localStorage.getItem('theme'); } catch (error) {} if (savedTheme === 'light' || (savedTheme !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches)) document.documentElement.dataset.theme = 'light';</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admin: Varsler – Mannskoret Arme Riddere</title>
+<link rel="stylesheet" href="../css/global.css">
+<link rel="stylesheet" href="../css/members.css">
+<script defer src="../js/global.js"></script>
+<script defer src="../js/notifications.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
+</head>
+<body data-page="admin/varsler">
+
+<main>
+  <div class="content content--wide" x-data="adminNotificationsPage()">
+    <div class="page-header">
+      <div>
+        <h1 class="page-header__title" tabindex="-1">Varsler</h1>
+        <p class="page-header__intro">Send en melding til telefonen og datamaskinen til medlemmene, nå eller på et bestemt tidspunkt. <span x-text="subscriberHint"></span></p>
+      </div>
+    </div>
+
+    <form class="admin-form" @submit.prevent="send()" novalidate aria-labelledby="new-notification-title">
+      <h2 id="new-notification-title" class="section-title">Nytt varsel</h2>
+      <div class="form-grid">
+        <div class="field form-grid__full">
+          <div class="button-row">
+            <button class="button button--secondary button--small" type="button" @click="useSongTemplate()">Mal: Øv på disse sangene</button>
+          </div>
+        </div>
+        <label class="field form-grid__full" for="notification-title">Tittel
+          <input id="notification-title" class="input" type="text" maxlength="100" x-model="form.title" placeholder="F.eks. Øv på disse sangene" :aria-invalid="form.submitted && !!errors().title">
+          <span class="field-error" x-show="form.submitted && errors().title" x-text="errors().title"></span>
+        </label>
+        <label class="field form-grid__full" for="notification-body">Melding
+          <textarea id="notification-body" class="input" rows="5" maxlength="1000" x-model="form.body" placeholder="Teksten som vises i varselet" :aria-invalid="form.submitted && !!errors().body"></textarea>
+          <span class="field-error" x-show="form.submitted && errors().body" x-text="errors().body"></span>
+        </label>
+        <div class="field form-grid__full">
+          <span class="label">Legg til sang i meldingen</span>
+          <div x-data="searchSelect({ items: () => songs, get: () => '', set: id => addSong(id), label: song => song.name, placeholder: 'Søk etter sang' })"><div data-piece="search-select"></div></div>
+        </div>
+        <label class="field form-grid__full" for="notification-url">Lenke ved trykk (valgfri)
+          <input id="notification-url" class="input" type="text" x-model="form.url" placeholder="noter/sanger.html" :aria-invalid="form.submitted && !!errors().url">
+          <span class="hint">Siden i appen som åpnes når noen trykker på varselet. Tom = forsiden.</span>
+          <span class="field-error" x-show="form.submitted && errors().url" x-text="errors().url"></span>
+        </label>
+        <fieldset class="field">
+          <legend>Til</legend>
+          <div class="segmented" role="group" aria-label="Mottakere">
+            <template x-for="target in TARGETS" :key="target">
+              <button type="button" :aria-pressed="form.target === target" @click="form.target = target" x-text="targetLabel(target)"></button>
+            </template>
+          </div>
+        </fieldset>
+        <fieldset class="field">
+          <legend>Når</legend>
+          <div class="segmented" role="group" aria-label="Når">
+            <button type="button" :aria-pressed="!form.schedule" @click="form.schedule = false">Send nå</button>
+            <button type="button" :aria-pressed="form.schedule" @click="form.schedule = true">Planlegg</button>
+          </div>
+          <input class="input" type="datetime-local" x-show="form.schedule" x-model="form.send_at" aria-label="Tidspunkt" :aria-invalid="form.submitted && !!errors().send_at">
+          <span class="field-error" x-show="form.submitted && errors().send_at" x-text="errors().send_at"></span>
+        </fieldset>
+      </div>
+      <div class="admin-form__actions">
+        <button class="button" type="submit" :disabled="sending" x-text="sending ? 'Sender …' : (form.schedule ? 'Planlegg varsel' : 'Send varsel')"></button>
+      </div>
+    </form>
+
+    <div class="admin-list-header">
+      <div>
+        <h2 class="section-title">Sendt og planlagt</h2>
+        <p class="hint" x-text="db.notifications.length + ' varsler, nyeste først'"></p>
+      </div>
+    </div>
+
+    <ul class="admin-list">
+      <template x-for="notification in history" :key="notification.id">
+        <li class="admin-list__row">
+          <span class="admin-list__name">
+            <span x-text="notification.title"></span>
+            <span class="badge badge--muted" x-show="notification.kind === 'event_reminder'">Påminnelse</span>
+            <small x-text="notification.body"></small>
+            <small x-text="targetLabel(notification.target) + ' · ' + statusLabel(notification)"></small>
+          </span>
+          <span class="admin-list__actions" x-show="notification.status === 'pending' && confirmingDeleteId !== notification.id">
+            <button class="button button--danger button--small" type="button" @click="confirmingDeleteId = notification.id">Avlys</button>
+          </span>
+          <span class="admin-list__confirm" x-show="confirmingDeleteId === notification.id">
+            <span>Avlyse varselet?</span>
+            <button class="button button--danger-filled button--small" type="button" @click="cancel(notification)">Ja, avlys</button>
+            <button class="button button--secondary button--small" type="button" @click="confirmingDeleteId = null">Nei</button>
+          </span>
+        </li>
+      </template>
+    </ul>
+    <p class="empty-state" x-show="!db.notifications.length">Ingen varsler sendt ennå.</p>
+  </div>
+</main>
+
+</body>
+</html>
