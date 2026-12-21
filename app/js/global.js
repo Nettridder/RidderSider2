@@ -275,6 +275,7 @@ document.addEventListener('alpine:init', () => {
         if (!me || !me.member || !me.member.id) throw new Error('Fant ikke brukeren din. Prøv å logge inn på nytt.');
         this.currentMemberId = me.member.id;
         this.db = Object.fromEntries(DB_TABLES.map(table => [table, Array.isArray(database[table]) ? database[table] : []]));
+        applyRankIcon(this.me.rank);
         if (database._failed && database._failed.length) {
           Alpine.store('ui').notify('Noe av innholdet kunne ikke lastes.', database._error ? database._error.message : 'Last siden på nytt hvis noe mangler.');
         }
@@ -856,13 +857,21 @@ const TOAST = `
 
 /* Home screen app (manifest) and the icon. The manifest lets the app open full screen from the home screen. */
 const APP_HEAD_TAGS = `
-<link rel="icon" href="${LOGO_URL}">
+<link rel="icon" type="image/png" href="${APP_ROOT}img/icon/ridder.png" data-rank-icon>
 <link rel="manifest" href="${APP_ROOT}manifest.json" crossorigin="use-credentials">
-<link rel="apple-touch-icon" href="${APP_ROOT}img/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="${APP_ROOT}img/icon/ridder.png" data-rank-icon>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Arme Riddere">
 <meta name="theme-color" content="#1d1e20">`;
+
+/* Tab, desktop and home screen icon follow the member's rank. Knekt and unknown ranks use the Ridder icon.
+   The home screen copy does not update by itself: the member adds the page to the home screen again. */
+const RANK_ICONS = { aspirant: 'aspirant', ridder_1st_class: 'rafk', kommandorridder: 'kommandorridder', storridder: 'storridder' };
+function applyRankIcon(rank) {
+  const href = `${APP_ROOT}img/icon/${RANK_ICONS[rank] || 'ridder'}.png`;
+  document.querySelectorAll('link[data-rank-icon]').forEach(link => link.setAttribute('href', href));
+}
 
 /* Wraps a page's own content in the loading / no-access states. */
 function wrapPage(main) {
