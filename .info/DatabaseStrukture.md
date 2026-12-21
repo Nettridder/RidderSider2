@@ -572,6 +572,57 @@ Enkeltverdier som ikke fortjener egen tabell. Ny innstilling = ny rad, ingen mig
 
 ---
 
+# Varsler og arrangement (migrering 016)
+
+Push-varsler (Web Push) til telefon og datamaskin. Alle tider er norsk tid, skrevet av PHP (ikke databasens tidssone).
+
+## push_subscriptions
+
+Én rad per enhet/nettleser et medlem har slått på varsler for (Profil > Innstillinger). Ikke i `bootstrap.php`, bare PHP leser den.
+
+| Field | Type | Null | Key | Default | Extra |
+| - | - | - | - | - | - |
+| id | int(11) | NO | PRI | | auto_increment |
+| created_at, updated_at | timestamp | NO | | | |
+| member_id | int(11) → members.id | NO | MUL | | ON DELETE CASCADE |
+| endpoint | varchar(512) | NO | | | Adressen hos Apple/Google/Mozilla sin push-tjeneste |
+| endpoint_hash | char(64) | NO | UNI | | SHA-256 av endpoint (unik) |
+| p256dh | varchar(128) | NO | | | Nettleserens offentlige nøkkel (base64url) |
+| auth | varchar(64) | NO | | | Hemmelighet for kryptering (base64url) |
+| user_agent | varchar(255) | YES | | NULL | |
+| last_success_at | datetime | YES | | NULL | Sist levert. Raden slettes når push-tjenesten svarer 404/410 |
+
+## events
+
+| Field | Type | Null | Key | Default | Extra |
+| - | - | - | - | - | - |
+| id, created_at, updated_at, created_by, updated_by | | | | | som vanlig |
+| title | varchar(128) | NO | | | |
+| starts_at | datetime | NO | MUL | | Norsk tid |
+| location | varchar(128) | YES | | NULL | |
+| description | text | YES | | NULL | |
+| remind_day_before | bool | NO | | 1 | Varsel «I morgon: …» kl. 18 dagen før |
+
+## notifications
+
+Meldinger Admin sender (nå eller planlagt), og påminnelsene som lages fra `events`. Nye rader lages av `api/send-notification.php` og `api/cron/dispatch.php`, ikke av `save.php`. Admin kan bare avlyse (slette) en som ikke er sendt.
+
+| Field | Type | Null | Key | Default | Extra |
+| - | - | - | - | - | - |
+| id, created_at, updated_at, created_by, updated_by | | | | | som vanlig |
+| kind | enum('manual','event_reminder') | NO | | manual | |
+| event_id | int(11) → events.id | YES | UNI (med kind) | NULL | ON DELETE CASCADE. Unik sammen med `kind`: ingen dobbel påminnelse |
+| title | varchar(100) | NO | | | |
+| body | varchar(1000) | NO | | | |
+| url | varchar(255) | YES | | NULL | Side i appen (f.eks. `noter/sanger.html`) eller full https-adresse |
+| target | enum('all','T1','T2','B1','B2','DIR') | NO | | all | `all` = alle aktive medlemmer |
+| send_at | datetime | NO | MUL | | Norsk tid |
+| status | enum('pending','sending','sent') | NO | MUL | pending | `sending` = tatt av en kjøring, hindrer dobbel sending |
+| sent_at | datetime | YES | | NULL | |
+| sent_count | smallint | YES | | NULL | Antall enheter som fikk det |
+
+---
+
 # Roller / tilganger — implementeringsnotater
 
 ## Valg: liste av strenger

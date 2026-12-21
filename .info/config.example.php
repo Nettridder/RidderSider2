@@ -31,4 +31,13 @@ return [
     // true = write mail to the PHP error log instead of sending (testing only).
     'log_only' => false,
   ],
+
+  // Push notifications. Make the whole block with:  php db/tools/gen_vapid.php  (once, keep the keys).
+  'push' => [
+    'public_key' => 'CHANGE_ME',
+    'private_key_pem' => 'CHANGE_ME',
+    'subject' => 'mailto:nettridder@armeriddere.no',
+    // Secret for the cron URL api/cron/dispatch.php?token=...
+    'cron_token' => 'CHANGE_ME',
+  ],
 ];

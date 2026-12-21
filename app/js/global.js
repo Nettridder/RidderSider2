@@ -44,7 +44,7 @@ const PUBLIC_PAGES = ['logg-inn', 'nytt-passord'];
 const DB_TABLES = [
   'members', 'boards', 'songs', 'song_voice_files', 'genres', 'song_genres', 'member_songs', 'repertoires', 'repertoire_songs',
   'practice_plans', 'practice_logs', 'practice_competitions', 'attendance', 'achievements', 'member_achievements',
-  'documents', 'resolutions', 'login_backgrounds', 'settings',
+  'documents', 'resolutions', 'login_backgrounds', 'settings', 'events', 'notifications',
 ];
 
 const LABELS = {
@@ -570,6 +570,8 @@ const MENU = [
         { page: 'admin/resolusjonar', label: 'Resolusjonar' },
         { page: 'admin/bakgrunnsbilete', label: 'Bakgrunnsbilete' },
         { page: 'admin/achievements', label: 'Achievements' },
+        { page: 'admin/varsler', label: 'Varsler' },
+        { page: 'admin/arrangement', label: 'Arrangement' },
       ],
     },
   },
@@ -1090,6 +1092,92 @@ function insertPieces(root = document) {
     element.outerHTML = PAGE_PIECES[element.dataset.piece] || '';
   });
 }
+
+/* ==================== Push notifications (sw.js, api/push-subscribe.php) ==================== */
+
+/* Notifications are per device: turning them on here only affects this browser or this home screen app.
+   iPhone/iPad only allow it from the app added to the Home Screen (iOS 16.4+); there PushManager is missing in a Safari tab. */
+const PUSH = {
+  supported: 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+  isIos: /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+  isStandalone: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+  /* 'ios-install' | 'unsupported' | 'denied' | 'ok': what this device can do right now. */
+  get availability() {
+    if (!this.supported) return this.isIos && !this.isStandalone ? 'ios-install' : 'unsupported';
+    return Notification.permission === 'denied' ? 'denied' : 'ok';
+  },
+  get browserName() {
+    const ua = navigator.userAgent;
+    if (/edg\//i.test(ua)) return 'Microsoft Edge';
+    if (/chrome|crios/i.test(ua)) return 'Google Chrome';
+    if (/safari/i.test(ua)) return 'Safari';
+    return 'nettleseren';
+  },
+  /* Where the DEVICE lets apps show notifications (the operating system's own setting). A web page cannot read or change it. */
+  get systemSettingsHelp() {
+    const ua = navigator.userAgent;
+    if (this.isIos) return 'Åpne Innstillinger, velg Varsler, finn «Arme Riddere» (eller Safari) og slå på Tillat varsler. Sjekk også at Fokus (Ikke forstyrr) er av.';
+    if (/android/i.test(ua)) return 'Åpne Innstillinger, velg Apper > ' + this.browserName + ' > Varsler og slå på. Sjekk også at Ikke forstyrr er av.';
+    if (/windows/i.test(ua)) return 'Åpne Innstillinger > System > Varsler, og slå på varsler for ' + this.browserName + '. Sjekk også at Fokusassistent (Ikke forstyrr) er av.';
+    if (/mac/i.test(ua)) return 'Åpne Systeminnstillinger på Mac-en > Varsler > ' + this.browserName + ', og slå på Tillat varsler. Sjekk også at Fokus (Ikke forstyrr) er av.';
+    return 'Åpne varselinnstillingene i systemet ditt og tillat varsler for ' + this.browserName + '. Sjekk også at Ikke forstyrr er av.';
+  },
+  /* Where the BROWSER allows this one website to send notifications. */
+  get browserSettingsHelp() {
+    const ua = navigator.userAgent;
+    if (this.isIos) return this.systemSettingsHelp;
+    if (/android/i.test(ua)) return 'Åpne Chrome, trykk ⋮ > Innstillinger > Innstillinger for nettsted > Varsler, og tillat denne siden. Er appen lagt til på Hjem-skjermen: hold inne appikonet > Info > Varsler.';
+    if (this.browserName === 'Safari') return 'Åpne Safari > Innstillinger > Nettsteder > Varsler, og sett denne siden til Tillat.';
+    if (this.browserName === 'Microsoft Edge') return 'Åpne ⋯ > Innstillinger > Informasjonskapsler og nettstedstillatelser > Varsler, og tillat denne siden.';
+    if (this.browserName !== 'Google Chrome') return 'Åpne nettleserens innstillinger, finn tillatelser for nettsteder, velg Varsler og tillat denne siden.';
+    return 'Åpne Chrome-menyen ⋮ > Innstillinger > Personvern og sikkerhet > Nettstedsinnstillinger > Varsler, og tillat denne siden (fjern den fra «Ikke tillatt å sende varsler»).';
+  },
+  /* What to tell the member, depending on what went wrong:
+       'blocked'       the browser blocks this website
+       'not-delivered' the test message never reached the browser
+       'not-seen'      it reached the browser but the member did not see it, so the device hides it */
+  helpFor(kind) {
+    if (kind === 'blocked') return this.browserSettingsHelp;
+    if (kind === 'not-seen') return this.systemSettingsHelp;
+    const mobile = this.isIos || /android/i.test(navigator.userAgent);
+    return 'Sjekk at du er på nett' + (mobile ? '' : ' og at ' + this.browserName + ' er åpen') + ', og prøv igjen. Hjelper ikke det: ' + this.systemSettingsHelp;
+  },
+  register() { return navigator.serviceWorker.register(APP_ROOT + 'sw.js') },
+  async currentSubscription() {
+    await this.register();
+    const registration = await navigator.serviceWorker.ready;
+    return registration.pushManager.getSubscription();
+  },
+  keyToBytes(base64url) {
+    const text = atob((base64url + '='.repeat((4 - base64url.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(text, character => character.charCodeAt(0));
+  },
+  /* Asks permission (must run straight from a click), subscribes this device and tells the server. Returns 'on' or 'denied'. */
+  async enable() {
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') return 'denied';
+    await this.register();
+    const registration = await navigator.serviceWorker.ready;
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      const { public_key } = await api.get('push-subscribe.php');
+      subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.keyToBytes(public_key) });
+    }
+    await api.post('push-subscribe.php', { action: 'subscribe', subscription: subscription.toJSON() });
+    return 'on';
+  },
+  async disable() {
+    const subscription = await this.currentSubscription();
+    if (!subscription) return;
+    await api.post('push-subscribe.php', { action: 'unsubscribe', endpoint: subscription.endpoint });
+    await subscription.unsubscribe();
+  },
+};
+
+/* Keeps the service worker up to date on devices that already allowed notifications. */
+window.addEventListener('load', () => {
+  if (PUSH.supported && Notification.permission === 'granted' && !PUBLIC_PAGES.includes(PAGE_PATH)) PUSH.register().catch(() => {});
+});
 
 /* Before Alpine reads the page: fill in pieces and admin forms, then add header, menus and notices. */
 document.addEventListener('alpine:init', () => {

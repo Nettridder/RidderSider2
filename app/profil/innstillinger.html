@@ -36,6 +36,43 @@
       </div>
     </form>
 
+    <section class="card settings-card" aria-labelledby="push-title">
+      <fieldset class="field settings-question">
+        <legend id="push-title" class="settings-question__text">Ønskjer du varsler på denne enheten?</legend>
+        <div class="segmented" role="radiogroup" aria-label="Varsler" x-show="pushAvailability === 'ok' || pushAvailability === 'denied'">
+          <button type="button" role="radio" :aria-checked="pushOn" :aria-pressed="pushOn" :disabled="pushBusy || pushVerifying || pushAsking" @click="setPush(true)">Ja</button>
+          <button type="button" role="radio" :aria-checked="!pushOn" :aria-pressed="!pushOn" :disabled="pushBusy || pushVerifying || pushAsking" @click="setPush(false)">Nei</button>
+        </div>
+        <p class="hint">Påminnelser om arrangement og sanger du bør øve på. Innstillingen gjelder bare denne telefonen eller datamaskinen.</p>
+
+        <div x-show="pushAvailability === 'ios-install'" x-cloak>
+          <p class="hint"><strong>Legg appen til på Hjem-skjermen først.</strong> På iPhone og iPad virker varsler bare når appen er åpnet fra Hjem-skjermen. Trykk på Del-ikonet i Safari, velg «Legg til på Hjem-skjerm», åpne appen derfra og kom tilbake hit. (Krever iOS 16.4 eller nyere.)</p>
+        </div>
+        <p class="hint" x-show="pushAvailability === 'unsupported'" x-cloak>Denne nettleseren støtter ikke varsler. Prøv Chrome eller Safari, helst med appen lagt til på Hjem-skjermen.</p>
+        <div x-show="pushProblemKind" x-cloak>
+          <p class="hint"><strong x-text="pushProblemTitle"></strong> Nettsiden kan ikke slå varsler på selv. <span x-text="pushHelp"></span> Kom så tilbake hit og velg Ja.</p>
+        </div>
+
+        <p class="hint" x-show="pushVerifying" x-cloak role="status">Sender et testvarsel … Det kommer om noen sekunder.</p>
+        <div x-show="pushAsking" x-cloak role="alert">
+          <p class="hint"><strong>Så du et varsel fra Arme Riddere på skjermen?</strong></p>
+          <div class="button-row">
+            <button class="button" type="button" @click="confirmPush(true)">Ja, jeg så det</button>
+            <button class="button button--secondary" type="button" @click="confirmPush(false)">Nei</button>
+          </div>
+        </div>
+        <div x-show="pushOn && !pushVerified && !pushVerifying && !pushAsking" x-cloak>
+          <p class="hint"><strong>Ikke bekreftet.</strong> Vi vet ikke om varslene vises på denne enheten ennå.</p>
+          <div class="button-row"><button class="button button--secondary" type="button" @click="verifyPush()">Bekreft varsler</button></div>
+        </div>
+        <p class="hint" x-show="pushOn && pushVerified" x-cloak>Varsler er bekreftet og fungerer på denne enheten.</p>
+
+        <div class="button-row" x-show="pushOn && pushVerified" x-cloak>
+          <button class="button button--secondary" type="button" @click="sendTestPush()">Send testvarsel</button>
+        </div>
+      </fieldset>
+    </section>
+
     <section class="card settings-card settings-theme" aria-labelledby="theme-title">
       <fieldset class="field settings-question">
         <legend id="theme-title" class="settings-question__text">Utseende</legend>

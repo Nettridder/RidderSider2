@@ -83,6 +83,11 @@ const WRITE_RULES = [
     ],
   ],
 
+  /* ---------- events and notifications (Admin) ---------- */
+  'events' => ['rules' => ['admin' => ['ops' => ALL_OPS, 'columns' => ['title', 'starts_at', 'location', 'description', 'remind_day_before']]]],
+  // New notifications come from api/send-notification.php. Here an admin can only cancel one that is not sent yet.
+  'notifications' => ['rules' => ['admin' => ['ops' => ['delete'], 'columns' => [], 'only' => ['status' => ['pending']]]]],
+
   /* ---------- documents and look ---------- */
   // New rows and their files come from api/upload.php (kind=document / background). Here only the title,
   // the on/off switch and delete.

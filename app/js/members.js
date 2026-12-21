@@ -126,7 +126,111 @@ function settingsPage() {
     },
     /* Appearance changes at once and is remembered on this device; nothing to save. */
     setTheme(theme) { this.theme = theme; THEME.set(theme); },
-    init() { this.emailLevel = this.app.me.email_level },
+    init() {
+      this.emailLevel = this.app.me.email_level;
+      this.loadPushState();
+      // Coming back from the browser's or the phone's settings: look again, so the switch never shows a stale answer.
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !this.pushVerifying) this.loadPushState(); });
+    },
+
+    /* ---------- Varsler on this device (see PUSH in global.js) ----------
+       A web page cannot read the computer's or phone's own notification settings. So "on" is only shown when
+       it has been PROVED: the server sends a test message, the service worker reports that it arrived, and the member
+       confirms that they saw it. If either step fails the switch goes back to "Nei" and the device-settings help shows.
+       The proof is remembered on this device (localStorage 'push_verified'). */
+    pushOn: false,
+    pushBusy: false,
+    pushVerifying: false,   // waiting for the test message
+    pushAsking: false,      // asking "did you see it?"
+    pushProblem: '',        // why the test failed: 'not-delivered' | 'not-seen' ('' = no problem). See PUSH.helpFor in global.js.
+    pushVerified: false,
+    get pushAvailability() { return PUSH.availability },
+    /* The browser itself blocks this website, or the test failed. */
+    get pushProblemKind() { return this.pushProblem || (PUSH.availability === 'denied' ? 'blocked' : '') },
+    get pushProblemTitle() {
+      return { blocked: 'Varsler er blokkert for denne siden i nettleseren.', 'not-delivered': 'Testvarselet nådde ikke nettleseren.', 'not-seen': 'Testvarselet kom fram, men ble ikke vist av enheten.' }[this.pushProblemKind] || '';
+    },
+    get pushHelp() { return PUSH.helpFor(this.pushProblemKind) },
+    async loadPushState() {
+      this.pushOn = false;
+      this.pushVerified = false;
+      if (PUSH.availability !== 'ok' || Notification.permission !== 'granted') return;
+      try {
+        const subscription = await PUSH.currentSubscription();
+        this.pushOn = !!subscription && (await api.post('push-subscribe.php', { action: 'status', endpoint: subscription.endpoint })).subscribed;
+        this.pushVerified = this.pushOn && localStorage.getItem('push_verified') === '1';
+      } catch (error) { /* shows as off; turning it on again fixes it */ }
+    },
+    async setPush(wanted) {
+      if (this.pushBusy || this.pushVerifying || wanted === this.pushOn) return;
+      this.pushBusy = true;
+      this.pushProblem = '';
+      try {
+        if (wanted) {
+          const result = await PUSH.enable();
+          this.pushOn = result === 'on';
+          if (!this.pushOn) this.$store.ui.notify('Varsler er blokkert i nettleseren.', 'Følg stegene som vises under.');
+        } else {
+          await PUSH.disable();
+          this.pushOn = false;
+          this.pushVerified = false;
+          localStorage.removeItem('push_verified');
+          this.$store.ui.notify('Varsler er slått av på denne enheten.');
+        }
+      } catch (error) { this.$store.ui.fail(error); } finally { this.pushBusy = false; }
+      if (wanted && this.pushOn) await this.verifyPush();
+    },
+    /* Sends a test message and waits (10 seconds) for the service worker to say it arrived. */
+    async verifyPush() {
+      if (this.pushVerifying) return;
+      this.pushVerifying = true;
+      this.pushAsking = false;
+      this.pushProblem = '';
+      // sw.js announces every push it receives on the 'push' BroadcastChannel.
+      const channel = new BroadcastChannel('push');
+      let timer;
+      const arrived = new Promise(resolve => {
+        channel.onmessage = event => { if (event.data && event.data.type === 'push-received') resolve(true); };
+        timer = setTimeout(() => resolve(false), 12000);
+      });
+      try {
+        const result = await api.post('push-subscribe.php', { action: 'test' });
+        if (!result.sent || !(await arrived)) throw new Error('not delivered');
+        this.pushAsking = true;   // delivered to the browser: now the member says whether they saw it on screen
+      } catch (error) {
+        await this.failPush('not-delivered', 'Testvarselet nådde ikke nettleseren.');
+      } finally {
+        clearTimeout(timer);
+        channel.close();
+        this.pushVerifying = false;
+      }
+    },
+    async confirmPush(seen) {
+      this.pushAsking = false;
+      if (seen) {
+        localStorage.setItem('push_verified', '1');
+        this.pushVerified = true;
+        this.$store.ui.notify('Varsler fungerer på denne enheten.');
+      } else {
+        await this.failPush('not-seen', 'Varselet ble ikke vist av enheten.');
+      }
+    },
+    /* Turns notifications off again, so the switch never claims something that does not work.
+       kind says why (see PUSH.helpFor in global.js); the matching steps are shown under the switch. */
+    async failPush(kind, message) {
+      await PUSH.disable().catch(() => {});
+      this.pushOn = false;
+      this.pushVerified = false;
+      this.pushProblem = kind;
+      localStorage.removeItem('push_verified');
+      this.$store.ui.notify(message, 'Varsler er slått av igjen.');
+    },
+    async sendTestPush() {
+      try {
+        const result = await api.post('push-subscribe.php', { action: 'test' });
+        this.$store.ui.notify(result.sent ? 'Testvarsel sendt.' : 'Varselet kom ikke fram.', result.sent ? 'Det skal dukke opp om et øyeblikk.' : 'Slå varsler av og på igjen.');
+      } catch (error) { this.$store.ui.notify(error.message, 'Testvarselet ble ikke sendt.'); }
+    },
     async save() {
       try { await this.app.save('members', this.app.me.id, { email_level: this.emailLevel }); } catch (error) { this.$store.ui.fail(error); return; }
       this.$store.ui.notify(this.emailLevel === 'all' ? 'Lagret. Du får e-postvarsel om opptellinger og påminnelser.' : 'Lagret. Du får bare viktige meldinger på e-post.');
