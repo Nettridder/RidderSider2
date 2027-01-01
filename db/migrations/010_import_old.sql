@@ -23,7 +23,7 @@ USE `armeriddereno05`;
 SET NAMES utf8mb4;
 
 -- SAFETY: never in the old live site's database.
-SET @STOP_this_is_the_live_database_choose_the_dev_database = IF(DATABASE() = 'armeriddere', (SELECT 1 UNION SELECT 2), 1);
+SET @STOP_this_is_the_live_database_choose_the_dev_database = IF(DATABASE() IN ('armeriddere', 'armeriddere3'), (SELECT 1 UNION SELECT 2), 1);
 
 INSERT INTO genres (id, name, sort_order)
 SELECT ID, Namn, LEAST(ID, 127) FROM Sjangrar;

@@ -140,7 +140,7 @@ Styreverv og tilgangsroller er helt adskilt. Vervet er hva du **er**, rollen (`m
 
 ## boards
 
-Én rad = ett styre, valgt for ett semester. Bred tabell med én kolonne per styreverv — enkelt å lese og legge inn, og valg skjer bare én gang i semesteret. Kan redigeres i ettertid på Admin-siden → Styret.
+Én rad = ett styre (ett semester). Hvem som har hvilket verv står i `board_members` (én rad per person), slik at et verv kan ha to personer i samme semester (to samtidig, eller en som overtar midt i). Kan redigeres i ettertid på Admin-siden → Styret.
 
 | Field | Type | Null | Key | Default | Extra |
 | - | - | - | - | - | - |
@@ -150,24 +150,27 @@ Styreverv og tilgangsroller er helt adskilt. Vervet er hva du **er**, rollen (`m
 | created_by | int(11) → members.id | YES | | NULL | ON DELETE SET NULL |
 | year | smallint | NO | MUL | | f.eks. 2025 |
 | term | enum('spring','autumn') | NO | | | `UNIQUE (year, term)` — ett styre per semester |
-| rittmester_id | int(11) → members.id | YES | MUL | NULL | ON DELETE SET NULL |
-| rittmester_number | smallint | YES | | NULL | Nummer i rekken, f.eks. 5 = Rittmester nr. 5. Settes i UI |
-| paragrafrytter_id | int(11) → members.id | YES | MUL | NULL | ON DELETE SET NULL |
-| paragrafrytter_number | smallint | YES | | NULL | Nummer i rekken, f.eks. 5 = Paragrafrytter nr. 5. Settes i UI |
-| finansridder_id | int(11) → members.id | YES | MUL | NULL | ON DELETE SET NULL |
-| finansridder_number | smallint | YES | | NULL | Nummer i rekken, f.eks. 5 = Finansridder nr. 5. Settes i UI |
-| noteridder_id | int(11) → members.id | YES | MUL | NULL | ON DELETE SET NULL |
-| noteridder_number | smallint | YES | | NULL | Nummer i rekken, f.eks. 5 = Noteridder nr. 5. Settes i UI |
-| lagersjef_id | int(11) → members.id | YES | MUL | NULL | ON DELETE SET NULL |
-| lagersjef_number | smallint | YES | | NULL | Nummer i rekken, f.eks. 5 = Lagersjef nr. 5. Settes i UI |
-| dirigent_id | int(11) → members.id | YES | MUL | NULL | ON DELETE SET NULL |
-| dirigent_number | smallint | YES | | NULL | Nummer i rekken, f.eks. 5 = Dirigent nr. 5. Settes i UI |
+
+## board_members
+
+Én rad = én person på ett verv i ett styre. Slettes sammen med styret (`ON DELETE CASCADE`) og med medlemmet.
+
+| Field | Type | Null | Key | Default | Extra |
+| - | - | - | - | - | - |
+| id | int(11) | NO | PRI | | auto_increment |
+| created_at / updated_at / created_by / updated_by | | | | | som ellers |
+| board_id | int(11) → boards.id | NO | MUL | | ON DELETE CASCADE |
+| position_key | enum('rittmester','paragrafrytter','finansridder','noteridder','lagersjef','dirigent') | NO | | | `UNIQUE (board_id, position_key, member_id)` |
+| member_id | int(11) → members.id | NO | MUL | | ON DELETE CASCADE |
+| number | smallint | YES | | NULL | Nummer i rekken, f.eks. 5 = Rittmester nr. 5. Settes i UI |
+| sort_order | smallint | NO | | 1 | Rekkefølge innen vervet (første vises først) |
 
 Notater:
 - **Bare de seks styrevervene lagres.** Andre verv (Nettridder, AppMester, Mediaridder, Jubileum, Barbar o.l.) er flytende, trenger ingen spesielle tilganger og står ikke her. De nevnes kun på Epostlister-siden.
-- **Nummer per verv** (`<verv>_number`): hvilket nummer i rekken personen er, f.eks. Håkon = Rittmester nr. 5 fordi det har vært fire før ham. Tallet bestemmes i UI (f.eks. forhåndsutfylt med forrige nummer + 1 hvis ny person, samme nummer hvis samme person sitter videre). Ingen databaseregel.
-- **Sittende styre** = nyeste rad: `ORDER BY year DESC, term DESC LIMIT 1`.
-- **Nytt verv** = to nye kolonner (`<verv>_id` og `<verv>_number`) + legg vervet til i `BOARD_POSITIONS`. Bevisst valg: verv endres sjelden.
+- **Nummer per verv** (`board_members.number`): hvilket nummer i rekken personen er, f.eks. Håkon = Rittmester nr. 5 fordi det har vært fire før ham. Tallet bestemmes i UI (forhåndsutfylt: samme nummer hvis samme person sitter videre, ellers høyeste forrige nummer + 1). Ingen databaseregel.
+- **Flere personer på ett verv:** legg til flere rader med samme `position_key`. `sort_order` bestemmer rekkefølgen.
+- **Sittende styre** = nyeste rad i `boards`: `ORDER BY year DESC, term DESC LIMIT 1`.
+- **Nytt verv** = ny verdi i `board_members.position_key` + legg vervet til i `LABELS.boardPositions`. Bevisst valg: verv endres sjelden.
 
 ```js
 // boards.js — rekkefølge = rekkefølge på Styret-siden. Kolonnenavn = `${key}_id`
@@ -183,26 +186,18 @@ export const BOARD_POSITIONS = {
 
 ```sql
 -- sittende styre med navn og nummer
-SELECT b.year, b.term,
-       r.first_name AS rittmester, b.rittmester_number,
-       p.first_name AS paragrafrytter, b.paragrafrytter_number  -- osv.
+SELECT bm.position_key, m.first_name, m.last_name, bm.number
 FROM boards b
-LEFT JOIN members r ON r.id = b.rittmester_id
-LEFT JOIN members p ON p.id = b.paragrafrytter_id
-ORDER BY b.year DESC, b.term DESC
-LIMIT 1;
+JOIN board_members bm ON bm.board_id = b.id
+JOIN members m ON m.id = bm.member_id
+WHERE b.id = (SELECT id FROM boards ORDER BY year DESC, term DESC LIMIT 1)
+ORDER BY bm.position_key, bm.sort_order;
 
 -- alle styreverv et medlem har hatt
-SELECT year, term,
-       rittmester_id = :id     AS rittmester,
-       paragrafrytter_id = :id AS paragrafrytter,
-       finansridder_id = :id   AS finansridder,
-       noteridder_id = :id     AS noteridder,
-       lagersjef_id = :id      AS lagersjef,
-       dirigent_id = :id       AS dirigent
-FROM boards
-WHERE :id IN (rittmester_id, paragrafrytter_id, finansridder_id,
-              noteridder_id, lagersjef_id, dirigent_id);
+SELECT b.year, b.term, bm.position_key, bm.number
+FROM board_members bm JOIN boards b ON b.id = bm.board_id
+WHERE bm.member_id = :id
+ORDER BY b.year DESC, b.term DESC;
 ```
 
 ---
@@ -496,6 +491,8 @@ function check_achievements_after_practice(int $memberId): void {
 `give_achievement()` gjør `INSERT IGNORE INTO member_achievements (member_id, achievement_key)`, så ingenting skjer hvis den allerede er oppnådd. Ny achievement = en oppføring i `ACHIEVEMENTS` + en `if` i riktig `check_achievements_after_*`-funksjon.
 
 Hendelser i dag: `practice_logged` (egenøving sendt inn) og `song_knowledge_updated` (sangkunnskap endret).
+
+Alle 29 achievementene fra den gamle siden finnes i koden, med samme regler. Gamle id-er står som kommentar på hver oppføring, og `db/migrations/019_old_achievements.sql` kopierer hvem som har klart hva (gammel id → `key`). Typer: minutter totalt, dager på rad, tidspunkt på døgnet (04–08 og 23–04, Oslo-tid), antall kjente sanger, ti kjente sanger i en sjanger (sjangernavn i `genres`), sett av sanger (sang-id-er er de samme som på gamlesiden) og én bestemt sang.
 
 ---
 
