@@ -1,0 +1,59 @@
+# Development environment: the whole site on port 8080. Used by GitHub Codespaces (.devcontainer/) and by
+# Docker on your own computer. See README.md ("Utvikle").
+# Start:  docker compose up --build        Reset the database:  docker compose down -v
+# Not part of the website: the deploy workflow leaves this file and dev/ out of the upload.
+
+name: ridder
+
+services:
+  web:
+    build: ./dev
+    ports:
+      - "8080:80"
+    environment:
+      RIDDER_CONFIG: /etc/ridder/config.php   # read by api/_lib/core.php
+      CODESPACE_NAME:                         # set in GitHub Codespaces, empty on your own computer
+      GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:
+    volumes:
+      - .:/var/www/html                       # edit a file, reload the browser
+      - ./dev/config.php:/etc/ridder/config.php:ro
+      - storage:/var/storage                  # uploads (songs, images, documents)
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mariadb:10.11                      # same major version as Domeneshop
+    environment:
+      MARIADB_DATABASE: ridder_dev
+      MARIADB_USER: ridder
+      MARIADB_PASSWORD: ridder
+      MARIADB_ROOT_PASSWORD: root
+    ports:
+      - "3307:3306"                           # for your own SQL client (user ridder / password ridder)
+    volumes:
+      - dbdata:/var/lib/mysql
+      # Run only on the FIRST start of an empty database volume:
+      - ./dev/initdb:/docker-entrypoint-initdb.d:ro
+      - ./db/migrations:/migrations:ro
+      - ./dev/seed.sql:/seed.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  phpmyadmin:                                 # optional: http://localhost:8081
+    image: phpmyadmin:5
+    environment:
+      PMA_HOST: db
+      PMA_USER: ridder
+      PMA_PASSWORD: ridder
+    ports:
+      - "8081:80"
+    depends_on:
+      - db
+
+volumes:
+  dbdata:
+  storage:
