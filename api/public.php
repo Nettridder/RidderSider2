@@ -30,19 +30,25 @@ $formerMembers = query(
 
 // The latest board (newest year; autumn after spring). One member can hold more than one position.
 $boardPositions = [];
-$board = query(
-  'SELECT rittmester_id, paragrafrytter_id, finansridder_id, noteridder_id, lagersjef_id, dirigent_id
-   FROM boards ORDER BY year DESC, term = \'autumn\' DESC LIMIT 1'
-)->fetch();
-foreach ($board ?: [] as $column => $memberId) {
-  if ($memberId) $boardPositions[$memberId][] = substr($column, 0, -strlen('_id'));
+$seats = query(
+  'SELECT bm.member_id, bm.position_key
+   FROM board_members bm
+   WHERE bm.board_id = (SELECT id FROM boards ORDER BY year DESC, term = \'autumn\' DESC LIMIT 1)
+   ORDER BY bm.sort_order, bm.id'
+)->fetchAll();
+foreach ($seats as $seat) {
+  if (!in_array($seat['position_key'], $boardPositions[$seat['member_id']] ?? [], true)) $boardPositions[$seat['member_id']][] = $seat['position_key'];
 }
 
 // The only phone number sent here, on purpose: the Rittmester is the choir's public contact (front page).
-// The latest board that has a Rittmester, by year and term only (a board set up for a later year wins now).
+// The first Rittmester (lowest sort_order) of the latest board that has one, by year and term only
+// (a board set up for a later year wins now).
 $rittmesterPhone = query(
-  'SELECT members.phone FROM boards JOIN members ON members.id = boards.rittmester_id
-   ORDER BY boards.year DESC, boards.term = \'autumn\' DESC LIMIT 1'
+  'SELECT members.phone FROM board_members bm
+   JOIN boards ON boards.id = bm.board_id
+   JOIN members ON members.id = bm.member_id
+   WHERE bm.position_key = \'rittmester\'
+   ORDER BY boards.year DESC, boards.term = \'autumn\' DESC, bm.sort_order, bm.id LIMIT 1'
 )->fetchColumn();
 
 $backgrounds = query('SELECT file FROM login_backgrounds WHERE is_active = 1')->fetchAll(PDO::FETCH_COLUMN);

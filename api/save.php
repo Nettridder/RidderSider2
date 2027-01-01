@@ -119,6 +119,11 @@ if ($table === 'attendance' && isset($fields['present_member_ids'])) {
 
 function check_member_change(string $action, array &$values, ?array $existing, array $me): void
 {
+  // Empty stays empty: a member may have no email, no voice group, no phone or no known start. Those are saved as NULL
+  // (never as ''; two '' would break the unique email key and '' is not a valid enum value).
+  foreach (['email', 'phone', 'voice_group', 'joined_year', 'joined_term', 'left_year', 'left_term', 'description'] as $optional) {
+    if (array_key_exists($optional, $values) && ($values[$optional] === '' || $values[$optional] === null)) $values[$optional] = null;
+  }
   if (isset($values['email'])) {
     $values['email'] = mb_strtolower($values['email']);
     if (!filter_var($values['email'], FILTER_VALIDATE_EMAIL)) json_error(400, 'Skriv inn en gyldig e-postadresse.');
@@ -135,7 +140,7 @@ function check_member_change(string $action, array &$values, ?array $existing, a
   }
 
   $isSelf = (int) $existing['id'] === $me['id'];
-  if ($existing['is_owner'] && !$isSelf && ($action === 'delete' || isset($values['email']))) {
+  if ($existing['is_owner'] && !$isSelf && ($action === 'delete' || array_key_exists('email', $values))) {
     json_error(403, 'Eierens konto kan bare endres av eieren selv.');
   }
   if ($action === 'delete' && $isSelf) json_error(409, 'Du kan ikke fjerne deg selv.');

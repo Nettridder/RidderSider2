@@ -30,6 +30,7 @@ $visibleSongs = ($isNoteAdmin || $isActive) ? 'SELECT id FROM songs' : (
 $tables = [
   'members' => 'SELECT * FROM members',
   'boards' => 'SELECT * FROM boards',
+  'board_members' => 'SELECT * FROM board_members ORDER BY sort_order, id',
   'songs' => "SELECT * FROM songs WHERE id IN ($visibleSongs)",
   'song_voice_files' => "SELECT * FROM song_voice_files WHERE song_id IN ($visibleSongs)",
   'genres' => 'SELECT * FROM genres',

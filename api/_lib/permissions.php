@@ -26,12 +26,7 @@ const ALL_OPS = ['insert', 'update', 'delete'];
 /* Values allowed in members.roles. */
 const ROLE_KEYS = ['admin', 'noteadmin'];
 
-const BOARD_COLUMNS = [
-  'year', 'term',
-  'rittmester_id', 'rittmester_number', 'paragrafrytter_id', 'paragrafrytter_number',
-  'finansridder_id', 'finansridder_number', 'noteridder_id', 'noteridder_number',
-  'lagersjef_id', 'lagersjef_number', 'dirigent_id', 'dirigent_number',
-];
+const BOARD_COLUMNS = ['year', 'term'];
 
 const WRITE_RULES = [
   /* ---------- members ---------- */
@@ -49,7 +44,12 @@ const WRITE_RULES = [
       ]],
     ],
   ],
-  'boards' => ['rules' => ['admin' => ['ops' => ALL_OPS, 'columns' => BOARD_COLUMNS]]],
+  // A board is a semester; the people are its children (board_members): one row per person, so a position can have two.
+  'boards' => ['rules' => ['admin' => [
+    'ops' => ALL_OPS,
+    'columns' => BOARD_COLUMNS,
+    'children' => ['board_members' => ['fk' => 'board_id', 'columns' => ['position_key', 'member_id', 'number', 'sort_order']]],
+  ]]],
   'attendance' => ['rules' => ['admin' => ['ops' => ALL_OPS, 'columns' => ['rehearsal_date', 'present_member_ids']]]],
   // The achievements themselves are in code (api/_lib/achievements.php). Admins only give or take away.
   'member_achievements' => ['rules' => ['admin' => ['ops' => ['insert', 'delete'], 'columns' => ['member_id', 'achievement_key']]]],
