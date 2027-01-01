@@ -256,12 +256,27 @@
 .knowledge-summary__title { margin: 0; }
 .knowledge-summary__counts { display: flex; gap: 1.25rem; list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; color: var(--color-text-dim); }
 .knowledge-summary__counts li { display: inline-flex; align-items: center; gap: 0.45rem; }
-.voice-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1.5rem 2rem; }
+.voice-groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem 2rem; }
+@media (max-width: 900px) { .voice-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .voice-groups { grid-template-columns: minmax(0, 1fr); } }
 .voice-group__title { display: flex; justify-content: space-between; padding-bottom: 0.5rem; border-bottom: 1px solid var(--color-border); }
 .voice-group__count { font-variant-numeric: tabular-nums; }
 .voice-group__members { list-style: none; margin: 0; padding: 0; }
 .voice-group__member { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; border-bottom: 1px solid var(--color-border-soft); font-size: 0.95rem; }
-.voice-group__member .knowledge-dot { width: 0.8rem; height: 0.8rem; }
+.voice-group__member .knowledge-dot { width: 0.8rem; height: 0.8rem; flex-shrink: 0; }
+.voice-group__member .person { flex: 1 1 auto; }
+.voice-group__member .portrait { flex-shrink: 0; }
+.voice-group__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.song-ranking { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 2rem; margin-bottom: 1.5rem; }
+@media (max-width: 720px) { .song-ranking { grid-template-columns: minmax(0, 1fr); } }
+.song-ranking__title { padding-bottom: 0.5rem; border-bottom: 1px solid var(--color-border); }
+.song-ranking__items { list-style: none; margin: 0; padding: 0; }
+.song-ranking__item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--color-border-soft); padding: 0.55rem 0; font-size: 0.95rem; color: var(--color-text); text-align: left; cursor: pointer; }
+.song-ranking__item:hover { color: var(--color-accent); }
+.song-ranking__item.is-selected { color: var(--color-accent); }
+.song-ranking__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-ranking__percent { flex: none; font-variant-numeric: tabular-nums; color: var(--color-text-dim); }
 
 /* ==================== Note Admin: Øvingsplan (noter/admin/ovingsplan) ==================== */
 

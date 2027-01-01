@@ -897,6 +897,20 @@ function songKnowledgePage() {
     },
     get sortedSongs() { return [...this.app.db.songs].sort((a, b) => a.name.localeCompare(b.name, 'nb')) },
     get selectedSong() { return this.sortedSongs.find(song => song.id === this.selectedSongId) },
+    // Share of the active members' max score (Kjent = 2 per member) that each song gets; ties sort alphabetically.
+    get songRanking() {
+      const members = this.app.activeMembers;
+      return this.sortedSongs.map(song => {
+        const points = members.reduce((sum, member) => sum + this.app.knowledgeOf(song.id, member.id), 0);
+        return { song, points, percent: members.length ? Math.round(points / (2 * members.length) * 100) : 0 };
+      });
+    },
+    get mostKnown() {
+      return [...this.songRanking].sort((a, b) => b.points - a.points || a.song.name.localeCompare(b.song.name, 'nb')).slice(0, 15);
+    },
+    get leastKnown() {
+      return [...this.songRanking].sort((a, b) => a.points - b.points || a.song.name.localeCompare(b.song.name, 'nb')).slice(0, 15);
+    },
     membersInVoice(voice) {
       return this.app.activeMembers.filter(member => member.voice_group === voice)
         .sort((a, b) => this.app.knowledgeOf(this.selectedSongId, b.id) - this.app.knowledgeOf(this.selectedSongId, a.id) || this.app.memberName(a).localeCompare(this.app.memberName(b), 'nb'));
