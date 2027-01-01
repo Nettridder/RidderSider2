@@ -7,12 +7,11 @@
 <title>Anonym Forum – Mannskoret Arme Riddere</title>
 <link rel="stylesheet" href="../css/global.css">
 <style>
-.forum-form { display: grid; gap: 1.1rem; max-width: 36rem; }
-.forum-form .input { background: var(--color-surface); }
-.forum-form__message { min-height: 10rem; }
+.forum-form { display: grid; gap: 0.75rem; max-width: 40rem; }
+.forum-form__message { resize: vertical; min-height: 8rem; }
 .forum-form__actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-.forum-sent { max-width: 34rem; }
-.forum-sent__text { margin: 0 0 1rem; font-family: var(--font-heading); font-size: 1.15rem; color: var(--color-text-dim); }
+.forum-form__to { display: grid; gap: 0.5rem; margin: 0; padding: 0; border: 0; }
+.forum-form__to legend { padding: 0; margin-bottom: 0.4rem; }
 </style>
 <script defer src="../js/global.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
@@ -24,48 +23,74 @@
     <div class="page-header">
       <div>
         <h1 class="page-header__title" tabindex="-1">Anonym Forum</h1>
-        <p class="page-header__intro">Varsling, ektesnakk og innspill. Meldingen går på e-post til Rittmester og lagres ikke.</p>
+        <p class="page-header__intro">Varsling, ektesnakk og innspill. Velg om meldingen skal til Rittmester eller Nettridder. Meldingen lagres ikke på siden.</p>
       </div>
     </div>
 
-    <form class="forum-form" @submit.prevent="send()" x-show="!sent" novalidate>
-      <label class="field" for="forum-subject">Emne
-        <input id="forum-subject" class="input" type="text" x-model="subject" placeholder="Hva gjelder det?">
-      </label>
-      <label class="field" for="forum-message">Melding
-        <textarea id="forum-message" class="input forum-form__message" x-model="message" :aria-invalid="triedToSend && !message.trim() ? 'true' : null"></textarea>
-      </label>
-      <p class="field-error" x-show="triedToSend && !message.trim()">Skriv en melding før du sender.</p>
+    <form class="forum-form" @submit.prevent="send()" novalidate>
+      <fieldset class="forum-form__to">
+        <legend class="label">Til</legend>
+        <div class="segmented">
+          <button type="button" :aria-pressed="to === 'rittmester'" @click="to = 'rittmester'">Rittmester</button>
+          <button type="button" :aria-pressed="to === 'nettridder'" @click="to = 'nettridder'">Nettridder</button>
+        </div>
+      </fieldset>
+
+      <label class="visually-hidden" for="forum-message">Melding</label>
+      <textarea id="forum-message" class="input forum-form__message" rows="5" maxlength="5000" x-model="message"
+                :placeholder="to === 'rittmester' ? 'Skriv det du vil si til Rittmester …' : 'Hva er feil, og hvor på siden ser du det?'"></textarea>
+      <p class="hint">Emne: <span x-text="subject"></span></p>
+
       <div class="forum-form__actions">
-        <label class="switch"><input type="checkbox" x-model="anonymous"><span class="switch__track" aria-hidden="true"></span>Send anonymt</label>
-        <button class="button" type="submit" x-text="anonymous ? 'Send anonymt' : 'Send som ' + $store.app.me.first_name"></button>
+        <label class="switch" x-show="to === 'rittmester'"><input type="checkbox" x-model="anonymous"><span class="switch__track" aria-hidden="true"></span>Send anonymt</label>
+        <button class="button" type="submit" :disabled="sending" x-text="sending ? 'Sender …' : buttonText"></button>
       </div>
-      <p class="hint" x-text="anonymous ? 'Meldingen sendes uten navn og e-post. Rittmester kan ikke svare deg direkte.' : 'Rittmester ser at meldingen er fra deg og kan svare deg på e-post.'"></p>
+      <p class="hint" x-text="hint"></p>
     </form>
-
-    <div class="forum-sent fade-in" x-show="sent">
-      <p class="forum-sent__text" x-text="anonymous ? 'Meldingen er sendt anonymt. Rittmester tar det opp på neste styremøte.' : 'Meldingen er sendt. Rittmester svarer deg på e-post.'"></p>
-      <button class="button button--secondary" type="button" @click="startOver()">Skriv en ny melding</button>
-    </div>
   </div>
 </main>
 
 <script>
 function forumPage() {
   return {
-    subject: '',
-    message: '',
+    to: 'rittmester',
     anonymous: true,
-    triedToSend: false,
-    sent: false,
-    send() {
-      this.triedToSend = true;
-      if (!this.message.trim()) { this.$nextTick(() => document.getElementById('forum-message').focus()); return; }
-      this.sent = true;
-      this.$store.ui.notify(this.anonymous ? 'Sendt anonymt til Rittmester.' : 'Sendt til Rittmester.', 'Demo: ingen e-post blir sendt.');
+    message: '',
+    sending: false,
+    get app() { return this.$store.app },
+    get fullName() { return `${this.app.me.first_name} ${this.app.me.last_name}`.trim() },
+    get subject() {
+      if (this.to === 'nettridder') return `App: feil med bruker ${this.fullName}`;
+      return this.anonymous ? 'Anonym Forum: melding' : `Forum: melding fra ${this.fullName}`;
     },
-    startOver() {
-      this.subject = ''; this.message = ''; this.triedToSend = false; this.sent = false;
+    get buttonText() {
+      if (this.to === 'nettridder') return 'Send til Nettridder';
+      return this.anonymous ? 'Send anonymt' : `Send som ${this.app.me.first_name}`;
+    },
+    get hint() {
+      if (this.to === 'nettridder') return 'Nettridder får en e-post fra deg og retter det. Svaret kommer til e-posten din.';
+      return this.anonymous
+        ? 'Meldingen sendes uten navn og e-post. Rittmester kan ikke svare deg direkte.'
+        : 'Rittmester ser at meldingen er fra deg og kan svare deg på e-post.';
+    },
+    /* Rittmester: forum endpoint (anonymous or by name). Nettridder: same endpoint as "Meld fra om feil" in Innstillinger. */
+    async send() {
+      const message = this.message.trim();
+      if (this.sending) return;
+      if (message.length < 5) { this.$store.ui.notify('Skriv en melding først.', 'Minst 5 tegn.'); return; }
+      this.sending = true;
+      try {
+        if (this.to === 'nettridder') {
+          await api.post('report-problem.php', { message, page: location.href });
+          this.$store.ui.notify('Takk! Meldingen er sendt til Nettridder.');
+        } else {
+          await api.post('forum.php', { message, anonymous: this.anonymous });
+          this.$store.ui.notify(this.anonymous ? 'Meldingen er sendt anonymt til Rittmester.' : 'Meldingen er sendt til Rittmester.');
+        }
+        this.message = '';
+      } catch (error) {
+        this.$store.ui.notify(error.message, 'Meldingen ble ikke sendt.');
+      } finally { this.sending = false; }
     },
   };
 }
