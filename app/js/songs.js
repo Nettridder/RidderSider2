@@ -666,9 +666,21 @@ function adminSongsPage() {
         this.$store.ui.fail(error);
       }
     },
-    async pickSound(row, event) {
-      const file = this.pickFileName(event);
-      if (!file) return;
+    /* "Velg fil" on a row. Several files picked: the first fills this row, and each of the others gets a new row
+       right below, exactly as if "Legg til lydfil" had been pressed for each one. Uploaded one after another. */
+    async pickSound(row, event, form) {
+      const files = [...event.target.files];
+      event.target.value = '';
+      if (!files.length) return;
+      await this.fillSoundRow(row, files[0]);
+      for (const file of files.slice(1)) {
+        const newRow = { rowKey: ++this.rowKey, id: null, name: '', kind: 'voice', file: '' };
+        form.files.splice(form.files.indexOf(row) + 1, 0, newRow);
+        row = newRow;
+        await this.fillSoundRow(newRow, file);
+      }
+    },
+    async fillSoundRow(row, file) {
       this.stopSoundPreview(row);
       try {
         const result = await this.$store.app.upload('songaudio', file);
@@ -911,9 +923,11 @@ function songKnowledgePage() {
     get leastKnown() {
       return [...this.songRanking].sort((a, b) => a.points - b.points || a.song.name.localeCompare(b.song.name, 'nb')).slice(0, 15);
     },
+    // Fixed order (not by knowledge): longest member first, newest at the bottom. Same start -> alphabetical.
     membersInVoice(voice) {
+      const start = member => new Date(member.joined_year, member.joined_term === 'spring' ? 1 : 8);
       return this.app.activeMembers.filter(member => member.voice_group === voice)
-        .sort((a, b) => this.app.knowledgeOf(this.selectedSongId, b.id) - this.app.knowledgeOf(this.selectedSongId, a.id) || this.app.memberName(a).localeCompare(this.app.memberName(b), 'nb'));
+        .sort((a, b) => start(a) - start(b) || this.app.memberName(a).localeCompare(this.app.memberName(b), 'nb'));
     },
     countFor(knowledge) { return this.app.activeMembers.filter(member => this.app.knowledgeOf(this.selectedSongId, member.id) === knowledge).length },
   };

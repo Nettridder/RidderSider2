@@ -203,7 +203,7 @@
             <div class="field song-file-row__file"><span>Fil</span>
               <div class="file-picker">
                 <label class="file-picker__button">
-                  <input type="file" class="visually-hidden" accept="audio/*" @change="pickSound(fileRow, $event)">
+                  <input type="file" class="visually-hidden" accept="audio/*" multiple @change="pickSound(fileRow, $event, FORM)">
                   <span x-text="fileRow.file ? 'Bytt fil' : 'Velg fil'"></span>
                 </label>
                 <input class="input" type="text" x-model="fileRow.file" placeholder="Filnavn, for eksempel Bromance_Mix.mp3" aria-label="Filnavn" :aria-invalid="FORM.showErrors && !fileRow.file.trim() ? 'true' : null">

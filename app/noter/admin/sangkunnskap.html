@@ -29,24 +29,6 @@
                                     label: song => song.name + (song.is_secret ? ' (hemmelig)' : ''), placeholder: 'Søk etter sang' })"><div data-piece="search-select"></div></div>
       </div>
     </div>
-    <div class="song-ranking" x-show="sortedSongs.length">
-      <section class="song-ranking__list" aria-labelledby="song-ranking-most">
-        <h2 class="label song-ranking__title" id="song-ranking-most">15 mest kjente</h2>
-        <ol class="song-ranking__items">
-          <template x-for="item in mostKnown" :key="item.song.id">
-            <li><button type="button" class="song-ranking__item" :class="{ 'is-selected': item.song.id === selectedSongId }" :aria-pressed="item.song.id === selectedSongId" @click="selectedSongId = item.song.id"><span class="song-ranking__name" x-text="item.song.name" :title="item.song.name"></span><span class="song-ranking__percent" x-text="item.percent + ' %'"></span></button></li>
-          </template>
-        </ol>
-      </section>
-      <section class="song-ranking__list" aria-labelledby="song-ranking-least">
-        <h2 class="label song-ranking__title" id="song-ranking-least">15 minst kjente</h2>
-        <ol class="song-ranking__items">
-          <template x-for="item in leastKnown" :key="item.song.id">
-            <li><button type="button" class="song-ranking__item" :class="{ 'is-selected': item.song.id === selectedSongId }" :aria-pressed="item.song.id === selectedSongId" @click="selectedSongId = item.song.id"><span class="song-ranking__name" x-text="item.song.name" :title="item.song.name"></span><span class="song-ranking__percent" x-text="item.percent + ' %'"></span></button></li>
-          </template>
-        </ol>
-      </section>
-    </div>
     <p class="empty-state" x-show="!sortedSongs.length">Ingen sanger ennå.</p>
 
     <template x-if="selectedSong">
@@ -81,6 +63,25 @@
         </div>
       </div>
     </template>
+
+    <div class="song-ranking" x-show="sortedSongs.length">
+      <section class="song-ranking__list" aria-labelledby="song-ranking-most">
+        <h2 class="label song-ranking__title" id="song-ranking-most">15 mest kjente</h2>
+        <ol class="song-ranking__items">
+          <template x-for="item in mostKnown" :key="item.song.id">
+            <li><button type="button" class="song-ranking__item" :class="{ 'is-selected': item.song.id === selectedSongId }" :aria-pressed="item.song.id === selectedSongId" @click="selectedSongId = item.song.id"><span class="song-ranking__name" x-text="item.song.name" :title="item.song.name"></span><span class="song-ranking__percent" x-text="item.percent + ' %'"></span></button></li>
+          </template>
+        </ol>
+      </section>
+      <section class="song-ranking__list" aria-labelledby="song-ranking-least">
+        <h2 class="label song-ranking__title" id="song-ranking-least">15 minst kjente</h2>
+        <ol class="song-ranking__items">
+          <template x-for="item in leastKnown" :key="item.song.id">
+            <li><button type="button" class="song-ranking__item" :class="{ 'is-selected': item.song.id === selectedSongId }" :aria-pressed="item.song.id === selectedSongId" @click="selectedSongId = item.song.id"><span class="song-ranking__name" x-text="item.song.name" :title="item.song.name"></span><span class="song-ranking__percent" x-text="item.percent + ' %'"></span></button></li>
+          </template>
+        </ol>
+      </section>
+    </div>
   </div>
 </main>
 
