@@ -666,9 +666,21 @@ function adminSongsPage() {
         this.$store.ui.fail(error);
       }
     },
-    async pickSound(row, event) {
-      const file = this.pickFileName(event);
-      if (!file) return;
+    /* "Velg fil" on a row. Several files picked: the first fills this row, and each of the others gets a new row
+       right below, exactly as if "Legg til lydfil" had been pressed for each one. Uploaded one after another. */
+    async pickSound(row, event, form) {
+      const files = [...event.target.files];
+      event.target.value = '';
+      if (!files.length) return;
+      await this.fillSoundRow(row, files[0]);
+      for (const file of files.slice(1)) {
+        const newRow = { rowKey: ++this.rowKey, id: null, name: '', kind: 'voice', file: '' };
+        form.files.splice(form.files.indexOf(row) + 1, 0, newRow);
+        row = newRow;
+        await this.fillSoundRow(newRow, file);
+      }
+    },
+    async fillSoundRow(row, file) {
       this.stopSoundPreview(row);
       try {
         const result = await this.$store.app.upload('songaudio', file);
