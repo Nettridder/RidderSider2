@@ -911,9 +911,11 @@ function songKnowledgePage() {
     get leastKnown() {
       return [...this.songRanking].sort((a, b) => a.points - b.points || a.song.name.localeCompare(b.song.name, 'nb')).slice(0, 15);
     },
+    // Fixed order (not by knowledge): longest member first, newest at the bottom. Same start -> alphabetical.
     membersInVoice(voice) {
+      const start = member => new Date(member.joined_year, member.joined_term === 'spring' ? 1 : 8);
       return this.app.activeMembers.filter(member => member.voice_group === voice)
-        .sort((a, b) => this.app.knowledgeOf(this.selectedSongId, b.id) - this.app.knowledgeOf(this.selectedSongId, a.id) || this.app.memberName(a).localeCompare(this.app.memberName(b), 'nb'));
+        .sort((a, b) => start(a) - start(b) || this.app.memberName(a).localeCompare(this.app.memberName(b), 'nb'));
     },
     countFor(knowledge) { return this.app.activeMembers.filter(member => this.app.knowledgeOf(this.selectedSongId, member.id) === knowledge).length },
   };
