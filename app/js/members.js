@@ -9,6 +9,8 @@ function membersPage() {
     view: 'list',
     boardView: 'gallery',
     search: '',
+    sortKey: '',        // '' = default order, else 'name' | 'rank' | 'voice' | 'joined' | 'tenure'
+    sortDir: 'asc',     // 'asc' | 'desc' (only used when sortKey is set)
     get app() { return this.$store.app },
     get intro() {
       if (this.group === 'active') return this.app.activeMembers.length + ' aktive riddere';
@@ -18,17 +20,60 @@ function membersPage() {
     get members() {
       const query = this.search.trim().toLowerCase();
       const group = this.group === 'active' ? this.app.activeMembers : this.app.db.members;
-      return group
-        .filter(member => !query || this.app.memberName(member).toLowerCase().includes(query))
-        .sort((a, b) => {
-          const rankA = RANK_ORDER.indexOf(a.rank);
-          const rankB = RANK_ORDER.indexOf(b.rank);
-          if (rankA !== rankB) return rankB - rankA;
-          const startA = new Date(a.joined_year, a.joined_term === 'spring' ? 1 : 8);
-          const startB = new Date(b.joined_year, b.joined_term === 'spring' ? 1 : 8);
-          return startA - startB;
-        });
+      return this.sorted(group.filter(member => !query || this.app.memberName(member).toLowerCase().includes(query)));
     },
+    /* Default order: highest rank first, then earliest start. A column click sorts by that column instead. */
+    sorted(list) {
+      const direction = this.sortDir === 'desc' ? -1 : 1;
+      return list.sort((a, b) => {
+        if (this.sortKey) {
+          const x = this.sortValue(a, this.sortKey), y = this.sortValue(b, this.sortKey);
+          // A member without the value (no start year, not ypp.com. yet) goes last in both directions.
+          if (x === null && y !== null) return 1;
+          if (y === null && x !== null) return -1;
+          if (x !== null && y !== null) {
+            const diff = typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'nb', { numeric: true });
+            if (diff) return diff * direction;
+          }
+        }
+        const rankA = RANK_ORDER.indexOf(a.rank);
+        const rankB = RANK_ORDER.indexOf(b.rank);
+        if (rankA !== rankB) return rankB - rankA;
+        return semesterOrder(a.joined_year, a.joined_term) - semesterOrder(b.joined_year, b.joined_term);
+      });
+    },
+    /* The value a column sorts on. 'asc' is the order the user asked for: storridder first for rank, earliest start first for joined. */
+    sortValue(member, key) {
+      if (key === 'name') return this.app.memberName(member);
+      if (key === 'rank') return RANK_ORDER.includes(member.rank) ? -RANK_ORDER.indexOf(member.rank) : null;
+      if (key === 'voice') return LABELS.voices[member.voice_group] || '';
+      if (key === 'joined') return member.joined_year ? semesterOrder(member.joined_year, member.joined_term) : null;
+      if (key === 'tenure') return this.tenure(member);
+      return null;
+    },
+    /* Click 1: ascending. Click 2: descending. Click 3: back to default order. */
+    sortBy(key) {
+      if (this.sortKey !== key) { this.sortKey = key; this.sortDir = 'asc'; return; }
+      if (this.sortDir === 'asc') { this.sortDir = 'desc'; return; }
+      this.sortKey = ''; this.sortDir = 'asc';
+    },
+    sortMark(key) { return this.sortKey !== key ? '' : this.sortDir === 'asc' ? ' ▲' : ' ▼' },
+    ariaSort(key) { return this.sortKey !== key ? 'none' : this.sortDir === 'asc' ? 'ascending' : 'descending' },
+    /* Aktiv fartstid: number of semesters from the start semester to the end semester, both included.
+       V25 to H26 = 4 (V25, H25, V26, H26). Active members end in the current semester. */
+    get currentSemester() {
+      const today = this.app.today;
+      return semesterOrder(today.getFullYear(), today.getMonth() >= 7 ? 'autumn' : 'spring');
+    },
+    tenure(member) {
+      if (!member.joined_year) return null;
+      const start = semesterOrder(member.joined_year, member.joined_term);
+      const end = member.status === 'former'
+        ? (member.left_year ? semesterOrder(member.left_year, member.left_term) : null)
+        : this.currentSemester;
+      return end === null || end < start ? null : end - start + 1;
+    },
+    tenureText(member) { const count = this.tenure(member); return count === null ? '' : String(count) },
     memberPeriod: format.memberPeriod,
     profileHref(member) { return pageHref('profil/profil') + '?id=' + member.id },
 
@@ -42,18 +87,16 @@ function membersPage() {
     },
     seats(board) {
       if (!board) return [];
-      return LABELS.boardPositions.map(position => {
-        const number = board[position.key + '_number'];
-        return {
-          key: position.key,
-          title: position.label + (number ? ' nr. ' + number : ''),
-          member: this.app.member(board[position.key + '_id']),
-        };
+      // One card per person. A position with two people gets two cards; an empty position gets one empty card.
+      return LABELS.boardPositions.flatMap(position => {
+        const seats = this.app.boardSeats(board, position.key).filter(seat => this.app.member(seat.member_id));
+        if (!seats.length) return [{ key: position.key, title: position.label, member: null }];
+        return seats.map(seat => ({ key: position.key + seat.id, title: this.app.seatTitle(position.label, seat), member: this.app.member(seat.member_id) }));
       });
     },
-    boardPositionMember(board, position) {
-      if (!board) return null;
-      return this.app.member(board[position.key + '_id']);
+    /* The people on one position (can be more than one), as members. */
+    boardPositionMembers(board, position) {
+      return this.app.boardSeats(board, position.key).map(seat => this.app.member(seat.member_id)).filter(Boolean);
     },
   };
 }
@@ -77,9 +120,9 @@ function profilePage() {
       const positions = [];
       this.app.boardsNewestFirst.forEach(board => {
         LABELS.boardPositions.forEach(position => {
-          if (board[position.key + '_id'] !== this.member.id) return;
-          const number = board[position.key + '_number'];
-          positions.push({ key: board.id + position.key, title: position.label + (number ? ' nr. ' + number : ''), semester: format.semesterLong(board.year, board.term) });
+          this.app.boardSeats(board, position.key).filter(seat => seat.member_id === this.member.id).forEach(seat => {
+            positions.push({ key: board.id + position.key, title: this.app.seatTitle(position.label, seat), semester: format.semesterLong(board.year, board.term) });
+          });
         });
       });
       return positions;
@@ -301,10 +344,12 @@ function adminMembersPage() {
       const validYear = year => Number(year) >= 1950 && Number(year) <= 2030;
       if (!form.first_name.trim()) errors.first_name = 'Skriv inn fornavn.';
       if (!form.last_name.trim()) errors.last_name = 'Skriv inn etternavn.';
-      const email = form.email.trim().toLowerCase();
-      if (!/^\S+@\S+\.\S+$/.test(email)) errors.email = 'Skriv inn en gyldig e-postadresse.';
-      else if (this.db.members.some(member => member.id !== form.id && member.email.toLowerCase() === email)) errors.email = 'Et annet medlem bruker allerede denne e-postadressen.';
-      if (!validYear(form.joined_year)) errors.joined_year = 'Skriv inn året medlemmet begynte.';
+      // E-post is optional (some members have none). When given it must be valid and not used by someone else.
+      const email = (form.email || '').trim().toLowerCase();
+      if (email && !/^\S+@\S+\.\S+$/.test(email)) errors.email = 'Skriv inn en gyldig e-postadresse.';
+      else if (email && this.db.members.some(member => member.id !== form.id && (member.email || '').toLowerCase() === email)) errors.email = 'Et annet medlem bruker allerede denne e-postadressen.';
+      // The start year is optional too (not known for some old members), but a year that is given must be a real one.
+      if (form.joined_year !== '' && form.joined_year !== null && !validYear(form.joined_year)) errors.joined_year = 'Skriv inn året medlemmet begynte, eller la feltet stå tomt.';
       if (form.status === 'former' && (!form.left_term || !validYear(form.left_year))) errors.left = 'Velg semester og år medlemmet sluttet. Det må med når status er ypp.com.';
       const admins = this.db.members.filter(member => member.roles.includes('admin'));
       if (form.id && !form.roles.includes('admin') && admins.length === 1 && admins[0].id === form.id) errors.roles = 'Dette er den siste med rollen Admin. Gi rollen til noen andre først.';
@@ -326,10 +371,13 @@ function adminMembersPage() {
       MEMBER_FIELDS.forEach(key => { fields[key] = Array.isArray(form[key]) ? [...form[key]] : form[key]; });
       fields.first_name = form.first_name.trim();
       fields.last_name = form.last_name.trim();
-      fields.email = form.email.trim().toLowerCase();
+      fields.email = (form.email || '').trim().toLowerCase() || null;
       fields.phone = form.phone.trim() || null;
       fields.description = form.description.trim() || null;
-      fields.joined_year = Number(form.joined_year);
+      fields.voice_group = form.voice_group || null;
+      const hasStart = form.joined_year !== '' && form.joined_year !== null;
+      fields.joined_year = hasStart ? Number(form.joined_year) : null;
+      fields.joined_term = hasStart ? (form.joined_term || null) : null;
       fields.left_term = form.status === 'former' ? form.left_term : null;
       fields.left_year = form.status === 'former' ? Number(form.left_year) : null;
       return fields;
@@ -344,13 +392,15 @@ function adminMembersPage() {
       try {
         member = await this.app.save('members', null, this.fieldsFromForm(form));
         await this.saveImage(form, member);
-        await api.post('password-request.php', { email: member.email });
+        if (member.email) await api.post('password-request.php', { email: member.email });
       } catch (error) { this.fail(error); return; }
       this.newMember = this.emptyMember();
-      this.notify(`${this.app.memberName(member)} er lagt til. Invitasjonen er sendt til ${member.email}.`);
+      this.notify(member.email
+        ? `${this.app.memberName(member)} er lagt til. Invitasjonen er sendt til ${member.email}.`
+        : `${this.app.memberName(member)} er lagt til uten e-post. Ingen invitasjon er sendt.`);
     },
     editMember(member, event) {
-      this.editedMember = { ...member, roles: [...member.roles], phone: member.phone || '', left_term: member.left_term || '', left_year: member.left_year || '', description: member.description || '', new_image_name: '', new_image: null, submitted: false };
+      this.editedMember = { ...member, roles: [...member.roles], email: member.email || '', voice_group: member.voice_group || '', joined_term: member.joined_term || 'autumn', joined_year: member.joined_year || '', phone: member.phone || '', left_term: member.left_term || '', left_year: member.left_year || '', description: member.description || '', new_image_name: '', new_image: null, submitted: false };
       this.openDrawer('Rediger medlem', this.app.memberName(member), event);
     },
     async saveMember() {
@@ -366,6 +416,7 @@ function adminMembersPage() {
       this.notify(`Endringene for ${this.app.memberName(member)} er lagret.`);
     },
     async sendNewInvitation() {
+      if (!this.editedMember.email) { this.fail(new Error('Medlemmet har ingen e-postadresse. Skriv den inn og lagre først.')); return; }
       try { await api.post('password-request.php', { email: this.editedMember.email }); } catch (error) { this.fail(error); return; }
       this.notify(`Ny invitasjon er sendt til ${this.editedMember.email}.`);
     },
@@ -404,10 +455,12 @@ function adminBoardPage() {
         .filter(member => member.status === 'active' || member.id === selectedId)
         .sort((a, b) => this.app.memberName(a).localeCompare(this.app.memberName(b), 'nb'));
     },
+    /* positions[key] = a LIST of people (a position can have two in one semester). There is always at least one (empty) row. */
     boardFormFrom(board) {
       const positions = {};
       LABELS.boardPositions.forEach(({ key }) => {
-        positions[key] = { member_id: board[key + '_id'] || '', number: board[key + '_number'] || '' };
+        const seats = this.app.boardSeats(board, key).map(seat => ({ member_id: seat.member_id, number: seat.number || '' }));
+        positions[key] = seats.length ? seats : [{ member_id: '', number: '' }];
       });
       return { id: board.id || null, year: board.year || this.app.today.getFullYear(), term: board.term || 'autumn', positions, submitted: false };
     },
@@ -425,16 +478,24 @@ function adminBoardPage() {
       const order = semesterOrder(form.year, form.term);
       return this.app.boardsNewestFirst.find(board => board.id !== form.id && semesterOrder(board.year, board.term) < order);
     },
-    renumber(form, key) {
-      const position = form.positions[key];
-      if (!position.member_id) { position.number = ''; return; }
-      const previous = this.previousBoard(form);
-      if (!previous || !previous[key + '_number']) { position.number = position.number || 1; return; }
-      position.number = previous[key + '_id'] === position.member_id ? previous[key + '_number'] : previous[key + '_number'] + 1;
+    /* The same person as in the previous board keeps the number; a new person gets the highest previous number + 1. */
+    renumber(form, key, index = 0) {
+      const entry = form.positions[key][index];
+      if (!entry) return;
+      if (!entry.member_id) { entry.number = ''; return; }
+      const previousSeats = this.app.boardSeats(this.previousBoard(form), key).filter(seat => seat.number);
+      if (!previousSeats.length) { entry.number = entry.number || 1; return; }
+      const same = previousSeats.find(seat => seat.member_id === entry.member_id);
+      entry.number = same ? same.number : Math.max(...previousSeats.map(seat => seat.number)) + 1;
     },
     /* Called by the member search on the Styret form (FORM must come last for the form templates). */
-    renumberPosition(key, form) { this.renumber(form, key) },
-    renumberAll(form) { LABELS.boardPositions.forEach(({ key }) => this.renumber(form, key)); },
+    renumberPosition(key, form, index = 0) { this.renumber(form, key, index) },
+    renumberAll(form) { LABELS.boardPositions.forEach(({ key }) => form.positions[key].forEach((entry, index) => this.renumber(form, key, index))); },
+    addSeat(form, key) { form.positions[key].push({ member_id: '', number: '' }); },
+    removeSeat(form, key, index) {
+      form.positions[key].splice(index, 1);
+      if (!form.positions[key].length) form.positions[key].push({ member_id: '', number: '' });
+    },
     boardErrors(form) {
       const errors = {};
       if (!form) return errors;
@@ -443,19 +504,26 @@ function adminBoardPage() {
       return errors;
     },
     columnsFromForm(form) {
-      const columns = { year: Number(form.year), term: form.term };
+      return { year: Number(form.year), term: form.term };
+    },
+    /* One board_members row per person. Empty rows and the same person twice on one position are left out. */
+    seatsFromForm(form) {
+      const rows = [];
       LABELS.boardPositions.forEach(({ key }) => {
-        const position = form.positions[key];
-        columns[key + '_id'] = position.member_id || null;
-        columns[key + '_number'] = position.member_id ? Number(position.number) || null : null;
+        const seen = new Set();
+        form.positions[key].forEach(entry => {
+          if (!entry.member_id || seen.has(entry.member_id)) return;
+          seen.add(entry.member_id);
+          rows.push({ position_key: key, member_id: entry.member_id, number: Number(entry.number) || null, sort_order: seen.size });
+        });
       });
-      return columns;
+      return { board_members: rows };
     },
     async addBoard() {
       const form = this.newBoard;
       form.submitted = true;
       if (Object.keys(this.boardErrors(form)).length) { this.focusFirstInvalidField(); return; }
-      try { await this.app.save('boards', null, this.columnsFromForm(form)); } catch (error) { this.fail(error); return; }
+      try { await this.app.save('boards', null, this.columnsFromForm(form), this.seatsFromForm(form)); } catch (error) { this.fail(error); return; }
       this.notify(`Styret for ${format.semesterLong(form.year, form.term)} er lagret.`);
       this.newBoard = this.boardFormForNextSemester();
     },
@@ -467,12 +535,13 @@ function adminBoardPage() {
       const form = this.editedBoard;
       form.submitted = true;
       if (Object.keys(this.boardErrors(form)).length) { this.focusFirstInvalidField(); return; }
-      try { await this.app.save('boards', form.id, this.columnsFromForm(form)); } catch (error) { this.fail(error); return; }
+      try { await this.app.save('boards', form.id, this.columnsFromForm(form), this.seatsFromForm(form)); } catch (error) { this.fail(error); return; }
       this.closeDrawer();
       this.notify(`Styret for ${format.semesterLong(form.year, form.term)} er oppdatert.`);
     },
     async deleteBoard(board) {
       try { await this.app.remove('boards', board.id); } catch (error) { this.fail(error); return; }
+      this.db.board_members = this.db.board_members.filter(seat => seat.board_id !== board.id);   // deleted with the board in the database
       this.confirmingDeleteId = null;
       this.notify(`Styret for ${format.semesterLong(board.year, board.term)} er slettet.`);
     },
@@ -493,7 +562,8 @@ function adminAttendancePage() {
     get existingRow() { return this.db.attendance.find(row => row.rehearsal_date === this.rehearsalDate) },
     get historyRows() { return [...this.db.attendance].sort((a, b) => b.rehearsal_date.localeCompare(a.rehearsal_date)) },
     membersIn(voice) {
-      return this.app.activeMembers.filter(member => member.voice_group === voice)
+      // voice '' = active members whose voice group is not known
+      return this.app.activeMembers.filter(member => (member.voice_group || '') === voice)
         .sort((a, b) => this.app.memberName(a).localeCompare(this.app.memberName(b), 'nb'));
     },
     presentCount(row) { return row.present_member_ids.filter(id => this.app.member(id)).length },

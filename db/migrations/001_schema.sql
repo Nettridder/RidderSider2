@@ -36,22 +36,24 @@ CREATE TABLE members (
   created_by        int(11)      NULL,
   updated_by        int(11)      NULL,
   last_login        timestamp    NULL DEFAULT NULL,
-  email             varchar(255) NOT NULL,
+  -- NULL = the member has no email (yet). Several members may have NULL; a given address can belong to one member.
+  email             varchar(255) NULL,
   phone             varchar(20)  NULL,
   -- password_hash() output. NULL or a hash of a random string = nobody can log in
   -- until the member uses "Gløymt passord".
   password_hash     varchar(255) NULL,
   first_name        varchar(100) NOT NULL,
   last_name         varchar(100) NOT NULL,
-  voice_group       enum('T1','T2','B1','B2','DIR') NOT NULL,   -- DIR = Dirigent instead of a voice
+  voice_group       enum('T1','T2','B1','B2','DIR') NULL,   -- DIR = Dirigent instead of a voice. NULL = not known
+
   status            enum('active','former') NOT NULL DEFAULT 'active',
   `rank`            enum('aspirant','knekt','ridder','ridder_1st_class','kommandorridder','storridder') NOT NULL DEFAULT 'aspirant',
   -- Access: JSON list. [] = normal member, "admin" = Admin (everything), "noteadmin" = Note Admin. Both may be set.
   roles             longtext     NOT NULL DEFAULT '[]' CHECK (json_valid(roles)),
   -- Only changeable with SQL directly in the database. No API ever writes it.
   is_owner          tinyint(1)   NOT NULL DEFAULT 0,
-  joined_year       smallint     NOT NULL,
-  joined_term       enum('spring','autumn') NOT NULL,
+  joined_year       smallint     NULL,   -- NULL = not known
+  joined_term       enum('spring','autumn') NULL,
   left_year         smallint     NULL,
   left_term         enum('spring','autumn') NULL,
   email_level       enum('all','important') NOT NULL DEFAULT 'all',
@@ -96,20 +98,6 @@ CREATE TABLE auth_tokens (
 
 -- Failed logins, reset requests and contact-form posts, used only for rate limiting.
 -- Rows older than a day are deleted by the API.
--- Each member's own marker drawing on a song's sheet music (experimental). See 006_song_drawings.sql.
-CREATE TABLE song_drawings (
-  id          int(11)    NOT NULL AUTO_INCREMENT,
-  created_at  timestamp  NOT NULL DEFAULT current_timestamp(),
-  updated_at  timestamp  NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  member_id   int(11)    NOT NULL,
-  song_id     int(11)    NOT NULL,
-  strokes     mediumtext NOT NULL,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_song_drawings_member_song (member_id, song_id),
-  CONSTRAINT fk_song_drawings_member FOREIGN KEY (member_id) REFERENCES members (id) ON DELETE CASCADE,
-  CONSTRAINT fk_song_drawings_song FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE auth_attempts (
   id          int(11)      NOT NULL AUTO_INCREMENT,
   created_at  timestamp    NOT NULL DEFAULT current_timestamp(),
@@ -131,28 +119,33 @@ CREATE TABLE boards (
   updated_by             int(11)   NULL,
   year                   smallint  NOT NULL,
   term                   enum('spring','autumn') NOT NULL,
-  rittmester_id          int(11)   NULL,
-  rittmester_number      smallint  NULL,
-  paragrafrytter_id      int(11)   NULL,
-  paragrafrytter_number  smallint  NULL,
-  finansridder_id        int(11)   NULL,
-  finansridder_number    smallint  NULL,
-  noteridder_id          int(11)   NULL,
-  noteridder_number      smallint  NULL,
-  lagersjef_id           int(11)   NULL,
-  lagersjef_number       smallint  NULL,
-  dirigent_id            int(11)   NULL,
-  dirigent_number        smallint  NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_boards_semester (year, term),
   CONSTRAINT fk_boards_created_by     FOREIGN KEY (created_by)        REFERENCES members (id) ON DELETE SET NULL,
-  CONSTRAINT fk_boards_updated_by     FOREIGN KEY (updated_by)        REFERENCES members (id) ON DELETE SET NULL,
-  CONSTRAINT fk_boards_rittmester     FOREIGN KEY (rittmester_id)     REFERENCES members (id) ON DELETE SET NULL,
-  CONSTRAINT fk_boards_paragrafrytter FOREIGN KEY (paragrafrytter_id) REFERENCES members (id) ON DELETE SET NULL,
-  CONSTRAINT fk_boards_finansridder   FOREIGN KEY (finansridder_id)   REFERENCES members (id) ON DELETE SET NULL,
-  CONSTRAINT fk_boards_noteridder     FOREIGN KEY (noteridder_id)     REFERENCES members (id) ON DELETE SET NULL,
-  CONSTRAINT fk_boards_lagersjef      FOREIGN KEY (lagersjef_id)      REFERENCES members (id) ON DELETE SET NULL,
-  CONSTRAINT fk_boards_dirigent       FOREIGN KEY (dirigent_id)       REFERENCES members (id) ON DELETE SET NULL
+  CONSTRAINT fk_boards_updated_by     FOREIGN KEY (updated_by)        REFERENCES members (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Who holds which position in a board. One row per person, so a position can have two people in the same
+-- semester (two at once, or one who took over midway). `number` = "Rittmester nr. 31". sort_order = the order
+-- inside a position (the first one is shown first).
+CREATE TABLE board_members (
+  id            int(11)   NOT NULL AUTO_INCREMENT,
+  created_at    timestamp NOT NULL DEFAULT current_timestamp(),
+  updated_at    timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  created_by    int(11)   NULL,
+  updated_by    int(11)   NULL,
+  board_id      int(11)   NOT NULL,
+  position_key  enum('rittmester','paragrafrytter','finansridder','noteridder','lagersjef','dirigent') NOT NULL,
+  member_id     int(11)   NOT NULL,
+  number        smallint  NULL,
+  sort_order    smallint  NOT NULL DEFAULT 1,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_board_members (board_id, position_key, member_id),
+  KEY ix_board_members_member (member_id),
+  CONSTRAINT fk_board_members_board      FOREIGN KEY (board_id)   REFERENCES boards (id)  ON DELETE CASCADE,
+  CONSTRAINT fk_board_members_member     FOREIGN KEY (member_id)  REFERENCES members (id) ON DELETE CASCADE,
+  CONSTRAINT fk_board_members_created_by FOREIGN KEY (created_by) REFERENCES members (id) ON DELETE SET NULL,
+  CONSTRAINT fk_board_members_updated_by FOREIGN KEY (updated_by) REFERENCES members (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ==================== Songs ====================
@@ -179,6 +172,21 @@ CREATE TABLE songs (
   KEY ix_songs_name (name),
   CONSTRAINT fk_songs_created_by FOREIGN KEY (created_by) REFERENCES members (id) ON DELETE SET NULL,
   CONSTRAINT fk_songs_updated_by FOREIGN KEY (updated_by) REFERENCES members (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Each member's own marker drawing on a song's sheet music (experimental). See 006_song_drawings.sql.
+-- (After songs, because it points at songs.)
+CREATE TABLE song_drawings (
+  id          int(11)    NOT NULL AUTO_INCREMENT,
+  created_at  timestamp  NOT NULL DEFAULT current_timestamp(),
+  updated_at  timestamp  NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  member_id   int(11)    NOT NULL,
+  song_id     int(11)    NOT NULL,
+  strokes     mediumtext NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_song_drawings_member_song (member_id, song_id),
+  CONSTRAINT fk_song_drawings_member FOREIGN KEY (member_id) REFERENCES members (id) ON DELETE CASCADE,
+  CONSTRAINT fk_song_drawings_song FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Sound files for a song (old table Stemmefiler). Only sound: the PDF and the pitch pipe are columns on songs.

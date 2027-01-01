@@ -101,6 +101,7 @@ const VOICE_SECTIONS = [
   { key: 'T2', title: '2.Tenor' },
   { key: 'B1', title: '1.Bass' },
   { key: 'B2', title: '2.Bass' },
+  { key: '', title: 'Medlemmer' },   // voice group not known: still shown, last
 ];
 const RANK_LABELS = {
   aspirant: 'Aspirant', knekt: 'Knekt', ridder: 'Ridder', ridder_1st_class: 'Ridder av 1. klasse',
@@ -137,7 +138,7 @@ function membersSection() {
         const data = await response.json();
         this.boardPositions = data.board_positions || {};
         this.sections = VOICE_SECTIONS
-          .map(section => ({ ...section, members: data.members.filter(member => member.voice_group === section.key) }))
+          .map(section => ({ ...section, members: data.members.filter(member => (member.voice_group || '') === section.key) }))
           .filter(section => section.members.length);
         this.formerMembers = data.former_members || [];
         this.$nextTick(() => watchFadeIns(this.$el));

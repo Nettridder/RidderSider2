@@ -15,3 +15,11 @@ config/secrets/
 
 # Claude local (private notes + memory, never pushed)
 .claude/
+
+# Old-site export for the migration: holds personal data, never commit (.info/MIGRATION.md)
+old_*.sql
+old_*.txt
+*.dump
+medlemmer_rettelser.csv
+aliases.txt
+fixes.txt

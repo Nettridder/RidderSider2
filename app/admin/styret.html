@@ -56,8 +56,17 @@
           <dl class="board-card__positions">
             <template x-for="position in LABELS.boardPositions" :key="position.key">
               <div class="board-card__position">
-                <dt x-text="position.label + (board[position.key + '_number'] ? ' nr. ' + board[position.key + '_number'] : '')"></dt>
-                <dd x-text="app.memberName(app.member(board[position.key + '_id'])) || 'Ikke satt'" :class="!board[position.key + '_id'] && 'board-card__empty'"></dd>
+                <!-- one line per person: a position can have two in one semester -->
+                <template x-for="seat in app.boardSeats(board, position.key)" :key="seat.id">
+                  <div>
+                    <dt x-text="app.seatTitle(position.label, seat)"></dt>
+                    <dd x-text="app.memberName(app.member(seat.member_id))"></dd>
+                  </div>
+                </template>
+                <div x-show="!app.boardSeats(board, position.key).length">
+                  <dt x-text="position.label"></dt>
+                  <dd class="board-card__empty">Ikke satt</dd>
+                </div>
               </div>
             </template>
           </dl>
@@ -91,20 +100,27 @@
       <legend>Styreverv</legend>
       <div class="board-form__positions">
         <template x-for="position in LABELS.boardPositions" :key="position.key">
-          <div class="board-form__position">
-            <!-- Search for the member (no dropdown). Choosing someone fills in the number (renumberPosition). -->
-            <div class="field"><span x-text="position.label"></span>
-              <div x-data="searchSelect({ items: () => memberOptions(FORM.positions[position.key].member_id), get: () => FORM.positions[position.key].member_id,
-                                          set: id => { FORM.positions[position.key].member_id = id; renumberPosition(position.key, FORM) },
-                                          label: member => app.memberName(member) + (member.status === 'former' ? ' (ypp.com.)' : ''), empty: 'Ikke satt', placeholder: 'Ikke satt' })"><div data-piece="search-select"></div></div>
-            </div>
-            <label class="field board-form__number" :for="'ID-' + position.key + '-number'">Nr.
-              <input :id="'ID-' + position.key + '-number'" class="input" type="number" inputmode="numeric" min="1" x-model.number="FORM.positions[position.key].number" :disabled="!FORM.positions[position.key].member_id">
-            </label>
+          <div class="board-form__group">
+            <!-- One row per person. Use "Legg til en til" when two people hold the position in the same semester. -->
+            <template x-for="(entry, index) in FORM.positions[position.key]" :key="position.key + '-' + index">
+              <div class="board-form__position">
+                <!-- Search for the member (no dropdown). Choosing someone fills in the number (renumberPosition). -->
+                <div class="field"><span x-text="position.label + (FORM.positions[position.key].length > 1 ? ' ' + (index + 1) : '')"></span>
+                  <div x-data="searchSelect({ items: () => memberOptions(entry.member_id), get: () => entry.member_id,
+                                              set: id => { entry.member_id = id; renumberPosition(position.key, FORM, index) },
+                                              label: member => app.memberName(member) + (member.status === 'former' ? ' (ypp.com.)' : ''), empty: 'Ikke satt', placeholder: 'Ikke satt' })"><div data-piece="search-select"></div></div>
+                </div>
+                <label class="field board-form__number" :for="'ID-' + position.key + '-number-' + index">Nr.
+                  <input :id="'ID-' + position.key + '-number-' + index" class="input" type="number" inputmode="numeric" min="1" x-model.number="entry.number" :disabled="!entry.member_id">
+                </label>
+                <button class="button button--secondary button--small" type="button" x-show="FORM.positions[position.key].length > 1" @click="removeSeat(FORM, position.key, index)" :aria-label="'Fjern ' + position.label + ' ' + (index + 1)">Fjern</button>
+              </div>
+            </template>
+            <button class="text-link" type="button" @click="addSeat(FORM, position.key)" x-text="'Legg til en til ' + position.label.toLowerCase()"></button>
           </div>
         </template>
       </div>
-      <p class="hint">Nummeret fylles ut automatisk: samme person som forrige styre beholder nummeret, en ny person får forrige nummer + 1.</p>
+      <p class="hint">Nummeret fylles ut automatisk: samme person som forrige styre beholder nummeret, en ny person får høyeste forrige nummer + 1. Har to personer vervet i samme semester, bruk «Legg til en til».</p>
     </fieldset>
   </div>
 </template>

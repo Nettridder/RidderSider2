@@ -42,19 +42,21 @@
     <table class="members-table" x-show="group !== 'board' && view === 'list'">
       <thead>
         <tr>
-          <th>Navn</th>
-          <th>Rolle</th>
-          <th>Stemme</th>
-          <th>Medlem siden</th>
+          <th :aria-sort="ariaSort('name')"><button type="button" class="sort-button" @click="sortBy('name')">Navn<span x-text="sortMark('name')"></span></button></th>
+          <th :aria-sort="ariaSort('rank')"><button type="button" class="sort-button" @click="sortBy('rank')">Rolle<span x-text="sortMark('rank')"></span></button></th>
+          <th :aria-sort="ariaSort('voice')"><button type="button" class="sort-button" @click="sortBy('voice')">Stemme<span x-text="sortMark('voice')"></span></button></th>
+          <th :aria-sort="ariaSort('joined')"><button type="button" class="sort-button" @click="sortBy('joined')">Medlem siden<span x-text="sortMark('joined')"></span></button></th>
+          <th :aria-sort="ariaSort('tenure')"><button type="button" class="sort-button" @click="sortBy('tenure')">Aktiv fartstid<span x-text="sortMark('tenure')"></span></button></th>
         </tr>
       </thead>
       <tbody>
         <template x-for="member in members" :key="member.id">
           <tr>
             <td><a class="person" :href="profileHref(member)"><span class="portrait portrait--small"><img :src="app.memberImage(member)" alt="" loading="lazy"></span><span x-text="app.memberName(member)"></span></a></td>
-            <td x-text="app.memberSummary(member)"></td>
+            <td x-text="LABELS.ranks[member.rank]"></td>
             <td x-text="LABELS.voices[member.voice_group]"></td>
             <td x-text="memberPeriod(member)"></td>
+            <td x-text="tenureText(member)"></td>
           </tr>
         </template>
       </tbody>
@@ -100,12 +102,11 @@
             <td class="board-table__semester" x-text="semesterName(board)"></td>
             <template x-for="position in boardPositions" :key="position.key">
               <td>
-                <template x-if="boardPositionMember(board, position)">
-                  <a class="person" :href="profileHref(boardPositionMember(board, position))" x-text="app.memberName(boardPositionMember(board, position))"></a>
+                <!-- a position can have two people in one semester -->
+                <template x-for="member in boardPositionMembers(board, position)" :key="member.id">
+                  <div><a class="person" :href="profileHref(member)" x-text="app.memberName(member)"></a></div>
                 </template>
-                <template x-if="!boardPositionMember(board, position)">
-                  <span class="muted">Ikke valgt</span>
-                </template>
+                <span class="muted" x-show="!boardPositionMembers(board, position).length">Ikke valgt</span>
               </td>
             </template>
           </tr>

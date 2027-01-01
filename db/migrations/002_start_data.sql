@@ -16,7 +16,7 @@ USE `armeriddereno05`;
 SET NAMES utf8mb4;
 
 -- SAFETY: same check as in 001_schema.sql — never run this in the old live site's database.
-SET @STOP_this_is_the_live_database_choose_the_dev_database = IF(DATABASE() = 'armeriddere', (SELECT 1 UNION SELECT 2), 1);
+SET @STOP_this_is_the_live_database_choose_the_dev_database = IF(DATABASE() IN ('armeriddere', 'armeriddere3'), (SELECT 1 UNION SELECT 2), 1);
 SET @STOP_old_site_tables_found_choose_the_dev_database = IF(EXISTS(SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('Songar', 'Sjangrar', 'mainwp_posts')), (SELECT 1 UNION SELECT 2), 1);
 
 -- ==================== The first member: owner and admin ====================

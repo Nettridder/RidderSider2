@@ -42,7 +42,7 @@ const PUBLIC_PAGES = ['logg-inn', 'nytt-passord'];
 
 /* Every table api/bootstrap.php sends. A table that is missing or failed becomes an empty list, so pages never hit undefined. */
 const DB_TABLES = [
-  'members', 'boards', 'songs', 'song_voice_files', 'genres', 'song_genres', 'member_songs', 'repertoires', 'repertoire_songs',
+  'members', 'boards', 'board_members', 'songs', 'song_voice_files', 'genres', 'song_genres', 'member_songs', 'repertoires', 'repertoire_songs',
   'practice_plans', 'practice_logs', 'practice_competitions', 'attendance', 'achievements', 'member_achievements',
   'documents', 'resolutions', 'login_backgrounds', 'settings', 'events', 'notifications',
 ];
@@ -360,7 +360,7 @@ document.addEventListener('alpine:init', () => {
     member(id) { return (this.db.members || []).find(member => member.id === id) },
     memberName(member) { return member ? [member.first_name, member.last_name].filter(Boolean).join(' ') : '' },
     memberImage(member) { return storageUrl('images/profile/' + ((member && member.image_file) || 'portrett.png')) },
-    memberSummary(member) { return member ? `${LABELS.voices[member.voice_group]} · ${LABELS.ranks[member.rank]}` : '' },
+    memberSummary(member) { return member ? [LABELS.voices[member.voice_group], LABELS.ranks[member.rank]].filter(Boolean).join(' · ') : '' },
     get activeMembers() { return this.db.members.filter(member => member.status === 'active') },
     get formerMembers() { return this.db.members.filter(member => member.status === 'former') },
 
@@ -519,6 +519,13 @@ document.addEventListener('alpine:init', () => {
       return [...this.db.boards].sort((a, b) => b.year - a.year || (b.term === 'autumn') - (a.term === 'autumn'));
     },
     get currentBoard() { return this.boardsNewestFirst[0] },
+    /* The people on one position of a board, in order: [{ member_id, number, sort_order, ... }]. Can be more than one. */
+    boardSeats(board, positionKey) {
+      if (!board) return [];
+      return (this.db.board_members || []).filter(seat => seat.board_id === board.id && seat.position_key === positionKey)
+        .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+    },
+    seatTitle(label, seat) { return label + (seat && seat.number ? ' nr. ' + seat.number : '') },
     get documentsNewestFirst() { return [...this.db.documents].sort((a, b) => b.created_at.localeCompare(a.created_at)) },
     setting(key) { return (this.db.settings.find(row => row.key === key) || {}).value },
   });

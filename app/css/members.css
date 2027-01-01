@@ -161,3 +161,6 @@
 .report-problem { display: grid; gap: 0.75rem; margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--color-border-soft); max-width: 40rem; }
 .report-problem__title { margin: 0; font-size: 1rem; font-weight: 600; }
 .report-problem textarea { resize: vertical; min-height: 6rem; }
+
+/* Medlemmer: clickable column headers (sort) */
+.sort-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }

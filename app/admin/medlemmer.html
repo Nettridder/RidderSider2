@@ -74,7 +74,7 @@
         <div class="drawer__body">
           <div data-form-template="template-member:editedMember:edit"></div>
           <div class="member-form__invite">
-            <button class="button button--secondary button--small" type="button" @click="sendNewInvitation()">Send ny invitasjon</button>
+            <button class="button button--secondary button--small" type="button" :disabled="!editedMember.email" @click="sendNewInvitation()">Send ny invitasjon</button>
             <p class="hint">Sender en ny lenke for å sette passord. Gamle lenker slutter å virke.</p>
           </div>
         </div>
